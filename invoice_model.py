@@ -2,6 +2,7 @@
 import hashlib
 import re
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 
 SCALE = 1_000_000
@@ -33,7 +34,7 @@ def valid_mainnet_address(address):
     return data[0] == 65 and hashlib.sha256(hashlib.sha256(data[:21]).digest()).digest()[:4] == data[21:]
 
 def initialize(db):
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("""CREATE TABLE IF NOT EXISTS pool (
             address TEXT PRIMARY KEY,
             invoice TEXT UNIQUE,
@@ -46,14 +47,14 @@ def preload_fixture(db, address):
     # Offline synthetic address pool; never import actual merchant addresses.
     if not valid_mainnet_address(address):
         raise ValueError("invalid fixture address")
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("INSERT INTO pool(address) VALUES (?)", (address,))
 
 def reserve(db, invoice, amount):
     if not isinstance(invoice, str) or not invoice or len(invoice) > 128:
         raise ValueError("invalid invoice id")
     units = parse_amount(amount)
-    with sqlite3.connect(db, timeout=10) as conn:
+    with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute("SELECT address, amount FROM pool WHERE invoice=?", (invoice,)).fetchone()
         if existing:

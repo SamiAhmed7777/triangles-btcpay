@@ -1,5 +1,7 @@
 import hashlib
 import tempfile
+import sqlite3
+from unittest.mock import patch
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -32,6 +34,28 @@ class InvoiceTests(unittest.TestCase):
     def check(self, outputs, tip=10, canonical=None, depth=2):
         return review_evidence(self.address, 1_000_000, tip,
                                {9: self.block} if canonical is None else canonical, outputs, depth)
+
+    def test_connections_close_on_success_and_failure(self):
+        opened = []
+        connect = sqlite3.connect
+
+        def capture(*args, **kwargs):
+            conn = connect(*args, **kwargs)
+            opened.append(conn)
+            self.addCleanup(conn.close)
+            return conn
+
+        with patch("invoice_model.sqlite3.connect", side_effect=capture):
+            initialize(self.db)
+            preload_fixture(self.db, self.address)
+            reserve(self.db, "retry", "1")
+            reserve(self.db, "retry", "1")
+            with self.assertRaises(ValueError):
+                reserve(self.db, "different", "1")
+        self.assertTrue(opened)
+        for conn in opened:
+            with self.assertRaises(sqlite3.ProgrammingError):
+                conn.execute("SELECT 1")
 
     def test_exact_units(self):
         for text, expected in [("0.000001", 1), ("1.000001", 1000001),
