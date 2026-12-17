@@ -40,7 +40,7 @@ docker run -d --name tri-verify-pg --network tri-verify-net \
 # build the plugin against the pinned BTCPay source
 git clone https://github.com/btcpayserver/btcpayserver .upstream/btcpayserver
 git -C .upstream/btcpayserver checkout 95bc38a49989f27b350713f3b170a581c71c7285
-dotnet build native/BTCPayServer.Plugins.Triangles/BTCPayServer.Plugins.Triangles.csproj -c Release
+dotnet build native/BTCPayServer.Plugins.Triangles/BTCPayServer.Plugins.Triangles.csproj -c Release -m:1
 # copy BTCPayServer.Plugins.Triangles.dll + Triangles.InvoicePolicy.dll (+ its
 # Microsoft.Data.Sqlite/SQLitePCLRaw dependencies) into a plugins/BTCPayServer.Plugins.Triangles dir
 
