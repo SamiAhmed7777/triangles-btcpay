@@ -1,6 +1,6 @@
 # Cryptographic Triangles for BTCPay Server
 
-**Development only. The native plugin entry point does not enable TRI payments, connect to wallets, generate real invoices, or settle payments.**
+**Development only. The plugin registers TRI as a chain payment method, allocates a unique address per invoice from a durable pool and renders the checkout. Settlement is implemented but has not been exercised against a chain with blocks — see [docs/E2E.md](docs/E2E.md).**
 
 This independent project follows the [BTCPay altcoin development guide](https://docs.btcpayserver.org/Development/Altcoins/).
 BTCPay requires a plugin derived from BaseBTCPayServerPlugin plus separate
@@ -41,10 +41,14 @@ harness (25 deterministic cases):
 
     dotnet run --project native/FixtureTests/FixtureTests.csproj --configuration Release
 
-The plugin entry point extends BTCPay's `BaseBTCPayServerPlugin` and registers
-only the offline invoice policy. It does **not** register a currency network,
-payment handler, wallet, background listener, store UI, RPC client, or
-automatic settlement; installation is not supported. CI builds the plugin
+The plugin entry point extends BTCPay's `BaseBTCPayServerPlugin`. Since the
+network/payment-handler milestone it registers the TRI chain network, a payment
+handler that reserves one address per invoice from a durable pool
+(`TrianglesPlugin.Addresses`, `SELECT ... FOR UPDATE SKIP LOCKED`), a JSON-RPC
+client for the node, payment-link and checkout-model extensions, a background
+address-pool refill service and a settlement listener (`TriListener`). It does
+**not** yet ship a merchant settings page, and settlement has not been run
+against a chain with blocks. CI builds the plugin
 against the source of [BTCPay v2.5.0](https://github.com/btcpayserver/btcpayserver/releases/tag/v2.5.0)
 at commit `95bc38a49989f27b350713f3b170a581c71c7285`, and runs the independent
 fixtures on Ubuntu, Windows and macOS. It does not publish artifacts or deploy.
