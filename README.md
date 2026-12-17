@@ -1,6 +1,6 @@
 # Cryptographic Triangles for BTCPay Server
 
-**Development only. No native plugin, wallet connection, real invoice, or payment settlement yet.**
+**Development only. The native plugin entry point does not enable TRI payments, connect to wallets, generate real invoices, or settle payments.**
 
 This independent project follows the [BTCPay altcoin development guide](https://docs.btcpayserver.org/Development/Altcoins/).
 BTCPay requires a plugin derived from BaseBTCPayServerPlugin plus separate
@@ -32,6 +32,30 @@ never send funds to them. SQLite files are created inside disposable temporary
 directories by the tests. The reference model is NOT part of a production
 gateway and does not establish authenticity of chain observations.
 
+## Second milestone: native .NET offline plugin
+
+The native C# implementation in `native/` targets .NET 10. It ports the
+synthetic invoice policy, transaction-evidence checks, and SQLite reservations
+with explicit disposal, including failure paths. Run the independent fixture
+harness (18 deterministic cases):
+
+    dotnet run --project native/FixtureTests/FixtureTests.csproj --configuration Release
+
+The plugin entry point extends BTCPay's `BaseBTCPayServerPlugin` and registers
+only the offline invoice policy. It does **not** register a currency network,
+payment handler, wallet, background listener, store UI, RPC client, or
+automatic settlement; installation is not supported. CI builds the plugin
+against the source of [BTCPay v2.5.0](https://github.com/btcpayserver/btcpayserver/releases/tag/v2.5.0)
+at commit `95bc38a49989f27b350713f3b170a581c71c7285`, and runs the independent
+fixtures on Ubuntu, Windows and macOS. It does not publish artifacts or deploy.
+
+For a local plugin build, place a checkout of that exact upstream commit at
+`.upstream/btcpayserver` (not tracked by this repository); then:
+
+    dotnet build native/BTCPayServer.Plugins.Triangles/BTCPayServer.Plugins.Triangles.csproj --configuration Release
+
+No wallets or funds are required.
+
 ## Source audit and remaining work
 
 - [triangles-sdk](https://github.com/SamiAhmed7777/triangles-sdk):
@@ -48,9 +72,9 @@ gateway and does not establish authenticity of chain observations.
   Do not rely on getreceivedbyaddress minconf to settle payments.
 
 Next milestones:
-1. Pin a supported BTCPay version; implement C# plugin, network descriptor,
-   store-scoped payment method UI and handler. Maintain explicit offline or
-   test-only enablement during development.
+1. The v2.5.0 plugin entry point and C# fixtures are in place. Next, design
+   the network descriptor and store-scoped payment method UI and handler;
+   keep them disabled until isolated node evidence and integration tests exist.
 2. Establish compatible isolated TRI daemon facilities and a verified
    development Docker Compose configuration (BTCPay dependencies and TRI
    node). Do not assume -regtest exists or change consensus rules to simulate it.
@@ -58,7 +82,7 @@ Next milestones:
    with verified daemon schemas, identity, synchronization and reorg behavior.
    Use confirmed output evidence, not lifetime receipt totals. Verify
    transaction outputs, block membership and chain tip consistently.
-4. Port the offline reference tests to native .NET, run the full BTCPay
-   plugin and disposable node tests, and verify restart/reconciliation
+4. Run full BTCPay plugin and disposable node tests, independently compare
+   Python and .NET fixtures, and verify restart/reconciliation
    before considering any merchant use. No release publication or deployment
    in this milestone.
