@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Product>Cryptographic Triangles (offline development)</Product>
+    <Description>Non-payment-enabled TRI plugin development shell.</Description>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../.upstream/btcpayserver/BTCPayServer.Abstractions/BTCPayServer.Abstractions.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="../Triangles.InvoicePolicy/Triangles.InvoicePolicy.csproj" />
+  </ItemGroup>
+</Project>
