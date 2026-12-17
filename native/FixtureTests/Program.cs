@@ -160,4 +160,96 @@ Test("Aggregate bound and maximal tip", () =>
     Check(Review([output], tip: long.MaxValue, depth: long.MaxValue - 9).ThresholdMet);
 });
 
+// Classic transaction adapter. These are the SDK Blockbook fixture bytes;
+// all data is synthetic and must never be broadcast.
+var adapter = new ClassicTransactionEvidence();
+const string sdkRecipient = "TWrw4PfBWQkanfBfEVrAhLkhjyJaMQLNE6";
+const string recipientScript = "76a914e52ad667f06016fd1e318eb99fed679aacbe300f88ac";
+string TxId(string raw)
+{
+    var digest = SHA256.HashData(SHA256.HashData(Convert.FromHexString(raw)));
+    Array.Reverse(digest);
+    return Convert.ToHexString(digest).ToLowerInvariant();
+}
+string BlockFixture(string txid, long height = 9, string? hash = null, int confirmations = 100) =>
+    System.Text.Json.JsonSerializer.Serialize(new { hash = hash ?? block, height, tx = new[] { txid }, confirmations });
+string RawFixture(string outputs, bool coinbase = false) =>
+    "01000000023cc65301" +
+    (coinbase ? new string('0', 64) + "ffffffff" : new string('a', 64) + "00000000") +
+    "00ffffffff" + outputs + "00000000";
+string PaymentOutput(long units) =>
+    Convert.ToHexString(BitConverter.IsLittleEndian
+        ? BitConverter.GetBytes(units)
+        : BitConverter.GetBytes(units).Reverse().ToArray()) + "19" + recipientScript;
+IReadOnlyList<FixtureOutput> Normalize(string raw, string? expectedId = null, string? blockJson = null,
+    string? recipient = null) =>
+    adapter.NormalizeConfirmed(recipient ?? sdkRecipient, expectedId ?? TxId(raw), raw, 9, block,
+        blockJson ?? BlockFixture(TxId(raw)));
+
+Test("SDK timestamped transaction evidence", () =>
+{
+    foreach (var (units, hexValue, txid) in new (long, string, string)[]
+    {
+        (1, "0100000000000000", "3693551f6ef3879ca303bbd828e1c3e7885ad1233db4a378ee7f7b0314cedb55"),
+        (13_500_000, "60fecd0000000000", "7d3036a6ba16e86ba8ab109ff3982d9b6a32965c1985eddf01c433afc0e98c1c"),
+        (OfflineInvoicePolicy.MaxUnits, "80bfc06605020000", "40364399b97eabd130bd778661e2dd1248fd1f4e8858b29b2b0063f2e876228d")
+    })
+    {
+        var raw = "01000000023cc65301" + string.Concat(Enumerable.Repeat("ab", 32)) +
+                  "0000000000ffffffff01" + hexValue + "19" + recipientScript + "00000000";
+        var evidence = Normalize(raw, txid).Single();
+        Check(evidence.Units == units && evidence.Index == 0 && evidence.TxId == txid &&
+              evidence.Height == 9 && evidence.BlockHash == block);
+        Check(policy.Review(sdkRecipient, units, 10, canonical, [evidence], 2).ThresholdMet);
+        Check(!policy.Review(sdkRecipient, units, 9, canonical, [evidence], 2).ThresholdMet);
+        Check(!policy.Review(sdkRecipient, units, 10,
+              new Dictionary<long, string> { [9] = new string('b', 64) }, [evidence], 2).ThresholdMet);
+    }
+});
+var paymentRaw = RawFixture("01" + PaymentOutput(1_000_000));
+Test("Raw txid mismatch and nTime tampering", () =>
+{
+    var txid = TxId(paymentRaw);
+    Throws<ArgumentException>(() => Normalize(paymentRaw, new string('1', 64)));
+    Throws<ArgumentException>(() => Normalize(paymentRaw[..8] + "033cc653" + paymentRaw[16..], txid));
+});
+Test("Reference block identity and membership", () =>
+{
+    var txid = TxId(paymentRaw);
+    Throws<ArgumentException>(() => Normalize(paymentRaw, blockJson: BlockFixture(txid, height: 8)));
+    Throws<ArgumentException>(() => Normalize(paymentRaw, blockJson: BlockFixture(txid, hash: new string('b', 64))));
+    Throws<ArgumentException>(() => Normalize(paymentRaw, blockJson: BlockFixture(new string('1', 64))));
+    Throws<ArgumentException>(() => Normalize(paymentRaw, blockJson: "{\"hash\":\"" + block +
+        "\",\"hash\":\"" + block + "\",\"height\":9,\"tx\":[\"" + txid + "\"]}"));
+    // The adapter must never trust the daemon's reported confirmations.
+    Check(Normalize(paymentRaw, blockJson: BlockFixture(txid, confirmations: 0)).Count == 1);
+    Check(Normalize(paymentRaw, blockJson: BlockFixture(txid, confirmations: 99999)).Count == 1);
+});
+Test("Coinbase and coinstake never count", () =>
+{
+    Check(Normalize(RawFixture("01" + PaymentOutput(1_000_000), coinbase: true)).Count == 0);
+    Check(Normalize(RawFixture("02" + new string('0', 18) + PaymentOutput(1_000_000))).Count == 0);
+});
+Test("Destination and output index verified from serialized script", () =>
+{
+    Check(Normalize(paymentRaw, recipient: FixtureAddress(2)).Count == 0);
+    var evidence = Normalize(RawFixture("02" + PaymentOutput(500_000) + PaymentOutput(500_000)));
+    Check(evidence.Count == 2 && evidence[0].Index == 0 && evidence[1].Index == 1);
+    Check(policy.Review(sdkRecipient, 1_000_000, 10, canonical, evidence, 2).ThresholdMet);
+});
+Test("Reject truncated noncanonical and trailing transaction bytes", () =>
+{
+    Throws<ArgumentException>(() => Normalize(paymentRaw[..^2]));
+    Throws<ArgumentException>(() => Normalize(paymentRaw + "00"));
+    Throws<ArgumentException>(() => Normalize(paymentRaw[..16] + "fd0100" + paymentRaw[18..]));
+    Throws<ArgumentException>(() => Normalize(paymentRaw[..16] + "ff" + new string('f', 16) + paymentRaw[18..]));
+    Throws<ArgumentException>(() => Normalize("02000000" + paymentRaw[8..]));
+});
+Test("Reject negative and excessive serialized amounts", () =>
+{
+    Throws<ArgumentException>(() => Normalize(RawFixture("01" + PaymentOutput(-1))));
+    Throws<ArgumentException>(() => Normalize(RawFixture("01" + PaymentOutput(OfflineInvoicePolicy.MaxUnits + 1))));
+    Throws<ArgumentException>(() => Normalize(RawFixture("02" + PaymentOutput(OfflineInvoicePolicy.MaxUnits) + PaymentOutput(1))));
+});
+
 Console.WriteLine($"Passed {passed} native synthetic fixture tests.");
