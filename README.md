@@ -37,7 +37,7 @@ gateway and does not establish authenticity of chain observations.
 The native C# implementation in `native/` targets .NET 10. It ports the
 synthetic invoice policy, transaction-evidence checks, and SQLite reservations
 with explicit disposal, including failure paths. Run the independent fixture
-harness (18 deterministic cases):
+harness (25 deterministic cases):
 
     dotnet run --project native/FixtureTests/FixtureTests.csproj --configuration Release
 
@@ -55,6 +55,12 @@ For a local plugin build, place a checkout of that exact upstream commit at
     dotnet build native/BTCPayServer.Plugins.Triangles/BTCPayServer.Plugins.Triangles.csproj --configuration Release
 
 No wallets or funds are required.
+
+## Third milestone: offline classic transaction evidence
+
+`ClassicTransactionEvidence` interprets classic v6.2.6.8 version-1 timestamped transaction bytes and a separately supplied `getblock(hash, 1)` result. It verifies the double-SHA256 transaction ID, binds the transaction to the supplied canonical block identity and membership list, validates CompactSize lengths and six-decimal integer output values, and matches the complete P2PKH destination script. Coinbase and coinstake outputs are excluded. Raw bytes, not reported amount/address/confirmation fields, determine candidate evidence. The existing offline review policy must still calculate depth and retract evidence following a reorganization.
+
+Tests use the [SDK Blockbook fixture generator](https://github.com/SamiAhmed7777/triangles-sdk/blob/561efee0401f1e877e4239bd2f3bfe52c2f283c5/explorer/blockbook/fixtures.mjs) and [classic transaction serialization](https://github.com/SamiAhmed7777/triangles_v5/blob/v6.2.6.8/src/main.h). The adapter only checks structural consistency; it does not authenticate the daemon, verify consensus or prove chain identity. A verified stable canonical snapshot, durable store-scoped address allocation, a running isolated node, and a disabled-by-default payment handler still need implementation. No RPC or network connection is made in these tests.
 
 ## Source audit and remaining work
 
