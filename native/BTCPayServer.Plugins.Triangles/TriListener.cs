@@ -194,6 +194,7 @@ public class TriListener : BackgroundService
 
         var seen = new HashSet<string>();
         var updated = new List<PaymentEntity>();
+        var scanHealthy = true;
 
         if (txids.ValueKind == JsonValueKind.Array)
         {
@@ -211,10 +212,15 @@ public class TriListener : BackgroundService
                 }
                 catch (TriRpcException)
                 {
+                    scanHealthy = false;
                     continue;
                 }
 
-                var (blockHash, height, confirmations) = await CanonicalBlockAsync(tx, rpc, tip, ct);
+                var (blockHash, height, confirmations, blockOk) = await CanonicalBlockAsync(tx, rpc, tip, ct);
+                if (!blockOk)
+                {
+                    scanHealthy = false;
+                }
 
                 if (!tx.TryGetProperty("vout", out var vouts) || vouts.ValueKind != JsonValueKind.Array)
                 {
@@ -283,16 +289,21 @@ public class TriListener : BackgroundService
 
         // Anything recorded before that the chain no longer shows is retracted
         // (reorganization or dropped transaction) rather than silently kept.
-        foreach (var (id, prior) in existing)
+        // Only when every lookup in this scan succeeded: a transient RPC error must
+        // not read as "the chain no longer has this payment".
+        if (scanHealthy)
         {
-            if (seen.Contains(id))
+            foreach (var (id, prior) in existing)
             {
-                continue;
-            }
-            if (prior.Status != PaymentStatus.Unaccounted)
-            {
-                prior.Status = PaymentStatus.Unaccounted;
-                updated.Add(prior);
+                if (seen.Contains(id))
+                {
+                    continue;
+                }
+                if (prior.Status != PaymentStatus.Unaccounted)
+                {
+                    prior.Status = PaymentStatus.Unaccounted;
+                    updated.Add(prior);
+                }
             }
         }
 
@@ -303,37 +314,37 @@ public class TriListener : BackgroundService
         }
     }
 
-    private static async Task<(string? BlockHash, long Height, int Confirmations)> CanonicalBlockAsync(
+    private static async Task<(string? BlockHash, long Height, int Confirmations, bool Ok)> CanonicalBlockAsync(
         JsonElement tx, TriRpcClient rpc, long tip, CancellationToken ct)
     {
         if (!tx.TryGetProperty("blockhash", out var bh) || bh.ValueKind != JsonValueKind.String)
         {
-            return (null, 0, 0); // mempool: pending, never confirmed
+            return (null, 0, 0, true); // mempool: pending, never confirmed
         }
         var blockHash = bh.GetString();
         if (string.IsNullOrEmpty(blockHash))
         {
-            return (null, 0, 0);
+            return (null, 0, 0, true);
         }
         try
         {
             var block = await rpc.GetBlockAsync(blockHash, ct);
             if (!block.TryGetProperty("height", out var h) || h.ValueKind != JsonValueKind.Number)
             {
-                return (blockHash, 0, 0);
+                return (blockHash, 0, 0, true);
             }
             var height = h.GetInt64();
             var canonicalHash = await rpc.GetBlockHashAsync(height, ct);
             if (!string.Equals(canonicalHash, blockHash, StringComparison.OrdinalIgnoreCase))
             {
-                return (blockHash, height, 0); // not the canonical block at that height
+                return (blockHash, height, 0, true); // not the canonical block at that height
             }
             var confirmations = (int)Math.Max(0, tip - height + 1);
-            return (blockHash, height, confirmations);
+            return (blockHash, height, confirmations, true);
         }
         catch (TriRpcException)
         {
-            return (blockHash, 0, 0);
+            return (blockHash, 0, 0, false);
         }
     }
 
