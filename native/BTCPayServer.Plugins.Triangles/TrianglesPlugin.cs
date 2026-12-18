@@ -56,6 +56,7 @@ public sealed class TrianglesPlugin : BaseBTCPayServerPlugin
         services.AddHostedService<TriAddressPoolHostedService>();
         services.AddHostedService<TriListener>();
         services.AddSingleton<OfflineInvoicePolicy>();
+        services.AddUIExtension("store-category-nav", "/Views/NavExtension.cshtml");
     }
 
     private static TriConfiguration ConfigureTri(IServiceProvider serviceProvider)

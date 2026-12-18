@@ -94,8 +94,9 @@ public class TriRpcClient : IDisposable
     public async Task<JsonElement> GetBlockchainInfoAsync(CancellationToken ct = default)
         => await CallRawAsync("getblockchaininfo", [], ct);
 
-    public async Task<string> GetNewAddressAsync(CancellationToken ct = default)
-        => (await CallRawAsync("getnewaddress", [], ct)).GetString() ?? throw new TriRpcException("getnewaddress: null");
+    public async Task<string> GetNewAddressAsync(string? account = null, CancellationToken ct = default)
+        => (await CallRawAsync("getnewaddress", account is null ? [] : [account], ct)).GetString()
+           ?? throw new TriRpcException("getnewaddress: null");
 
     public async Task<bool> ValidateAddressAsync(string address, CancellationToken ct = default)
     {

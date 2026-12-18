@@ -1,0 +1,43 @@
+services:
+  tri-postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: btcpay
+      POSTGRES_PASSWORD: tri_verify_pw
+      POSTGRES_DB: btcpay
+    volumes:
+      - tri-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U btcpay"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  tri-btcpay:
+    image: btcpayserver/btcpayserver:2.5.0
+    depends_on:
+      tri-postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:23000:8080"
+    volumes:
+      - ./btcpay-data:/datadir
+      - ./plugins:/plugins
+    environment:
+      BTCPAY_NODEFAULTCHAIN: "true"
+      BTCPAY_CHAINS: ""
+      BTCPAY_BIND: "0.0.0.0:8080"
+      BTCPAY_PLUGINDIR: /plugins
+      BTCPAY_NETWORK: regtest
+      BTCPAY_DATADIR: /datadir
+      BTCPAY_POSTGRES: "Host=tri-postgres;Port=5432;Database=btcpay;Username=btcpay;Password=tri_verify_pw"
+      # The classic trianglesd and the external miner run on the host (see docs/E2E.md);
+      # forward the daemon RPC to host.docker.internal:32413.
+      BTCPAY_TRI_DAEMON_URI: "http://host.docker.internal:32413/"
+      BTCPAY_TRI_DAEMON_USERNAME: fixture
+      BTCPAY_TRI_DAEMON_PASSWORD: tri_verify_rpc_pw
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  tri-pg-data:

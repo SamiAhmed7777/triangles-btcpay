@@ -1,16 +1,20 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using BTCPayServer.Plugins.Triangles.Configuration;
 using BTCPayServer.Plugins.Triangles.Data;
 using BTCPayServer.Plugins.Triangles.Services;
+using BTCPayServer.Services.Stores;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace BTCPayServer.Plugins.Triangles;
 
 /// <summary>
-/// Keeps a small buffer of unused receiving addresses in the plugin's table, so an
-/// invoice can always be given a fresh address even right after a restart.
+/// Keeps a small buffer of unused receiving addresses per store in the plugin's
+/// table, so an invoice can always be given a fresh address even right after a
+/// restart. Each address is generated with the store id as the node wallet account,
+/// which is the per-store isolation boundary inside the single node wallet.
 /// </summary>
 public class TriAddressPoolHostedService : BackgroundService
 {
@@ -18,15 +22,18 @@ public class TriAddressPoolHostedService : BackgroundService
 
     private readonly TriConfiguration _configuration;
     private readonly TriAddressPool _pool;
+    private readonly StoreRepository _storeRepository;
     private readonly ILogger<TriAddressPoolHostedService> _logger;
 
     public TriAddressPoolHostedService(
         TriConfiguration configuration,
         TriAddressPool pool,
+        StoreRepository storeRepository,
         ILogger<TriAddressPoolHostedService> logger)
     {
         _configuration = configuration;
         _pool = pool;
+        _storeRepository = storeRepository;
         _logger = logger;
     }
 
@@ -60,19 +67,28 @@ public class TriAddressPoolHostedService : BackgroundService
         {
             return;
         }
-        var free = await _pool.FreeCountAsync(ct);
-        if (free >= TargetFreeAddresses)
+        var stores = await _storeRepository.GetStores();
+        if (stores.Length == 0)
         {
             return;
         }
         using var rpc = new TriRpcClient(item.DaemonRpcUri, item.Username, item.Password);
-        var missing = TargetFreeAddresses - free;
-        for (var i = 0; i < missing; i++)
+        foreach (var store in stores)
         {
-            ct.ThrowIfCancellationRequested();
-            var address = await rpc.GetNewAddressAsync(ct);
-            await _pool.AddAsync(address, ct);
+            var free = await _pool.FreeCountAsync(store.Id, ct);
+            if (free >= TargetFreeAddresses)
+            {
+                continue;
+            }
+            var missing = TargetFreeAddresses - free;
+            for (var i = 0; i < missing; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var address = await rpc.GetNewAddressAsync(store.Id, ct);
+                await _pool.AddAsync(store.Id, address, ct);
+            }
+            _logger.LogInformation("TRI address pool refilled for store {StoreId}: {Missing} new addresses ({Free} free)",
+                store.Id, missing, await _pool.FreeCountAsync(store.Id, ct));
         }
-        _logger.LogInformation("TRI address pool refilled: {Missing} new addresses ({Free} free)", missing, await _pool.FreeCountAsync(ct));
     }
 }

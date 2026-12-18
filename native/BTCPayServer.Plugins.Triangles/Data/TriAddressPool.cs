@@ -4,15 +4,16 @@ using Microsoft.EntityFrameworkCore;
 namespace BTCPayServer.Plugins.Triangles.Data;
 
 /// <summary>
-/// Durable, concurrency-safe invoice -> address allocation.
-/// Addresses are pre-generated from the node wallet into the Addresses table;
-/// reserving one is a single UPDATE ... FOR UPDATE SKIP LOCKED statement, and the
-/// unique index on InvoiceId makes a second reservation for the same invoice
-/// impossible. A restart finds the reservation still in the table.
+/// Durable, concurrency-safe invoice -> address allocation, scoped per store.
+/// Addresses are pre-generated from the node wallet into the Addresses table with
+/// the owning StoreId; reserving one is a single UPDATE ... FOR UPDATE SKIP LOCKED
+/// statement filtered by StoreId, and the unique index on InvoiceId makes a second
+/// reservation for the same invoice impossible. A restart finds the reservation
+/// still in the table, and one store can never be handed another store's address.
 /// </summary>
 public class TriAddressPool(IDbContextFactory<TriDbContext> dbFactory)
 {
-    public async Task<string?> ReserveAsync(string invoiceId, CancellationToken ct = default)
+    public async Task<string?> ReserveAsync(string storeId, string invoiceId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var existing = await db.Addresses.AsNoTracking()
@@ -35,7 +36,7 @@ public class TriAddressPool(IDbContextFactory<TriDbContext> dbFactory)
                 SET "InvoiceId" = @invoice, "ReservedAt" = now()
                 WHERE "Id" = (
                     SELECT "Id" FROM "TrianglesPlugin"."Addresses"
-                    WHERE "InvoiceId" IS NULL
+                    WHERE "InvoiceId" IS NULL AND "StoreId" = @store
                     ORDER BY "Id"
                     FOR UPDATE SKIP LOCKED
                     LIMIT 1)
@@ -45,6 +46,10 @@ public class TriAddressPool(IDbContextFactory<TriDbContext> dbFactory)
             p.ParameterName = "invoice";
             p.Value = invoiceId;
             cmd.Parameters.Add(p);
+            var s = cmd.CreateParameter();
+            s.ParameterName = "store";
+            s.Value = storeId;
+            cmd.Parameters.Add(s);
             var result = await cmd.ExecuteScalarAsync(ct);
             if (result is string address)
             {
@@ -67,13 +72,13 @@ public class TriAddressPool(IDbContextFactory<TriDbContext> dbFactory)
         }
     }
 
-    public async Task<int> FreeCountAsync(CancellationToken ct = default)
+    public async Task<int> FreeCountAsync(string storeId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Addresses.CountAsync(a => a.InvoiceId == null, ct);
+        return await db.Addresses.CountAsync(a => a.InvoiceId == null && a.StoreId == storeId, ct);
     }
 
-    public async Task AddAsync(string address, CancellationToken ct = default)
+    public async Task AddAsync(string storeId, string address, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         if (await db.Addresses.AnyAsync(a => a.Address == address, ct))
@@ -82,15 +87,18 @@ public class TriAddressPool(IDbContextFactory<TriDbContext> dbFactory)
         }
         db.Addresses.Add(new TriAddress
         {
+            StoreId = storeId,
             Address = address,
             CreatedAt = DateTimeOffset.UtcNow
         });
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task<int> CountAllAsync(CancellationToken ct = default)
+    public async Task<int> CountAllAsync(string? storeId = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Addresses.CountAsync(ct);
+        return storeId is null
+            ? await db.Addresses.CountAsync(ct)
+            : await db.Addresses.CountAsync(a => a.StoreId == storeId, ct);
     }
 }

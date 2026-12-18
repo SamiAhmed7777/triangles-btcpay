@@ -22,8 +22,10 @@ public class TriDbContext(DbContextOptions<TriDbContext> options) : BasePluginDb
             b.HasKey(x => x.Id);
             b.Property(x => x.Address).HasMaxLength(64).IsRequired();
             b.Property(x => x.InvoiceId).HasMaxLength(100);
+            b.Property(x => x.StoreId).HasMaxLength(100);
             b.HasIndex(x => x.Address).IsUnique();
             b.HasIndex(x => x.InvoiceId).IsUnique();
+            b.HasIndex(x => x.StoreId);
         });
     }
 }
@@ -31,6 +33,7 @@ public class TriDbContext(DbContextOptions<TriDbContext> options) : BasePluginDb
 public class TriAddress
 {
     public long Id { get; set; }
+    public string? StoreId { get; set; }
     public string Address { get; set; } = string.Empty;
     public string? InvoiceId { get; set; }
     public DateTimeOffset? ReservedAt { get; set; }

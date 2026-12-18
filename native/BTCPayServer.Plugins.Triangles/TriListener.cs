@@ -105,8 +105,44 @@ public class TriListener : BackgroundService
             return;
         }
 
-        var invoices = await _invoiceRepository.GetMonitoredInvoices(pmi);
-        foreach (var invoice in invoices)
+        var monitored = await _invoiceRepository.GetMonitoredInvoices(pmi);
+        var byId = monitored.ToDictionary(i => i.Id);
+
+        // GetMonitoredInvoices stops returning an invoice once its payment is settled
+        // and the invoice is complete, so a reorganization after settlement would never
+        // be seen. Re-check recent invoices that carry a TRI payment (reorg window).
+        try
+        {
+            var recent = await _invoiceRepository.GetInvoices(new InvoiceQuery
+            {
+                StartDate = DateTimeOffset.UtcNow.AddHours(-2),
+                IncludeArchived = true,
+                Take = 200
+            });
+            foreach (var inv in recent)
+            {
+                if (byId.ContainsKey(inv.Id))
+                {
+                    continue;
+                }
+                var p = inv.GetPaymentPrompt(pmi);
+                if (p?.Destination is null || !p.Activated)
+                {
+                    continue;
+                }
+                if (!inv.GetPayments(false).Any(x => x.PaymentMethodId == pmi))
+                {
+                    continue;
+                }
+                byId[inv.Id] = inv;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "TRI listener recent-invoice scan failed");
+        }
+
+        foreach (var invoice in byId.Values)
         {
             var prompt = invoice.GetPaymentPrompt(pmi);
             if (prompt?.Destination is null || !prompt.Activated)

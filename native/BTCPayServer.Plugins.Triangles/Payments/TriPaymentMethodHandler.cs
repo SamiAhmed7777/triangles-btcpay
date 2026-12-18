@@ -71,13 +71,13 @@ public class TriPaymentMethodHandler : IPaymentMethodHandler
         }
 
         var invoice = context.InvoiceEntity;
-        var address = await _pool.ReserveAsync(invoice.Id);
+        var address = await _pool.ReserveAsync(invoice.StoreId, invoice.Id);
         if (address is null)
         {
-            // Pool empty: ask the node wallet for one address, persist it, then reserve it.
-            var fresh = await rpc.GetNewAddressAsync();
-            await _pool.AddAsync(fresh);
-            address = await _pool.ReserveAsync(invoice.Id);
+            // Pool empty: ask the node wallet for one address for this store, persist it, then reserve it.
+            var fresh = await rpc.GetNewAddressAsync(invoice.StoreId);
+            await _pool.AddAsync(invoice.StoreId, fresh);
+            address = await _pool.ReserveAsync(invoice.StoreId, invoice.Id);
         }
         if (address is null)
         {

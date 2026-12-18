@@ -86,12 +86,49 @@ The payment method id is `TRI-CHAIN` (BTCPay's `<CODE>-CHAIN` form; the bare
 Expected: a `destination` from the plugin's address table, and
 `paymentLink: triangles:<address>?amount=<0.000000>`.
 
-## 4. What is NOT covered yet
+## 4. Blocks: external miner (`tri-miner2`)
 
-The classic daemon exposes no block-generation, `submitblock` or
-`getblocktemplate` RPC, and this fork has no regtest mode. On a fresh isolated
-datadir the chain stays at height 0, so no transaction can ever be confirmed.
-Payment detection/settlement code paths (`TriListener`) have not been exercised
-against a chain with blocks; reorgs, partial payments and duplicate transactions
-remain untested until a block source exists (an external miner submitting via
-P2P, or a documented dev chain).
+The daemon exposes no `generate` / `submitblock` / `getblocktemplate` RPC and has
+no regtest mode, and its block hash is `Hash9` (13 sph hashes, `src/hashblock.h`)
+— not double-SHA256. The miner links the daemon's own hash sources:
+
+```bash
+gcc -O2 -c -I src src/{blake,bmw,cubehash,echo,fugue,groestl,hamsi,hamsi_helper,jh,keccak,luffa,shavite,simd,skein,aes_helper}.c
+g++ -O2 -I src tri-miner2.cpp *.o -o tri-miner2
+./tri-miner2 selftest   # must reproduce the genesis block hash 7e7a6e4d...
+```
+
+Mine a block on the current tip and submit it over P2P (`tri-submit.py`):
+
+```bash
+./tri-miner2 mine <prevhash> <height> 2000ffff <scriptPubKeyHex> 1000000 <unixtime> [txfile]
+python3 tri-submit.py block.hex
+```
+
+`txfile` is an optional file of raw transaction hex, one per line, included after
+the coinbase (the merkle root covers coinbase + those txs). The coinbase pays
+`GetProofOfWorkReward` (1 TRI at heights 1..99). The daemon needs `-listen=1
+-bind=127.0.0.1 -port=34123` for P2P submission.
+
+Wallet visibility: coinbases only appear after a rescan — the classic daemon has
+no `rescanblockchain` RPC, so restart it once with `-rescan` (`EXTRA_ARGS=-rescan
+./run-e2e-daemon.sh`), wait for `getbalance` to populate, then restart normally.
+Coinbase maturity is 7 blocks.
+
+## 5. Address index prerequisite
+
+The classic daemon's address-index key structs declare `int nType` and serialize
+it with `READWRITE(nType)`, which the `IMPLEMENT_SERIALIZE` parameters shadow, so
+`getaddresstxids` / `getaddressutxos` scans return empty (while
+`getaddressbalance` works). Fix: `READWRITE(this->nType)` in
+`src/addressindex.h`, rebuild the daemon, and rebuild the index (old keys were
+written under the shadowed constant — restart with `-reindex`, then `-rescan`
+once for the wallet). This is a derived index, not a consensus rule.
+
+## 6. Lifecycle harness
+
+`e2e_lifecycle.py` drives invoice → pay (daemon `sendtoaddress`) → mine (with the
+payment tx) → wait for the plugin listener → assert invoice status:
+exact payment → Settled; partial payment → Processing then Settled; duplicate
+observation → one payment row; BTCPay restart → state survives; reorg (longer
+fork excluding the payment) → payment retracted.
