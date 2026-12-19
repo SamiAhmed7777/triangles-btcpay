@@ -41,12 +41,13 @@ check_boot() {
   done
   docker logs --since "$started" "$name" >log 2>&1
   grep -Ei "Running plugin|TRI payments|exception|fail:|error:" log | head -30 || true
-  cat status
+  echo "HTTP $(cat status)"
   grep -F "Running plugin $id - 0.2.1" log
   grep -F 'TRI payments are disabled' log
   grep -Eq '^[23][0-9]{2}$' status
   test ! -f plugins/commands
-  cmp expected.dll "plugins/$id/$id.dll"
+  docker cp "$name:/plugins/$id/$id.dll" - | tar -xO >installed.dll
+  cmp expected.dll installed.dll
   echo 'Server healthy, exact DLL loaded, missing RPC keeps payments disabled.'
 }
 install_package
@@ -55,6 +56,8 @@ docker run -d --name "$name" --network "$name" -v "$work/plugins:/plugins" \
   -e BTCPAY_PLUGINDIR=/plugins -e BTCPAY_NETWORK=regtest -e BTCPAY_DATADIR=/datadir \
   -e "BTCPAY_POSTGRES=Host=$pg;Port=5432;Database=btcpay;Username=btcpay;Password=fixture" \
   btcpayserver/btcpayserver:2.5.0
+check_boot
+docker restart "$name"
 check_boot
 docker stop "$name"
 install_package
