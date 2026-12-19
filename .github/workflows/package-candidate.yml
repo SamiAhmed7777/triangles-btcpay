@@ -6,6 +6,7 @@ on:
       - '.gitmodules'
       - '.upstream/btcpayserver'
       - 'global.json'
+      - 'Directory.Build.props'
       - 'scripts/package-candidate.sh'
       - '.github/workflows/package-candidate.yml'
   workflow_dispatch:
