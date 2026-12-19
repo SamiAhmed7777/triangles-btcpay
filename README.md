@@ -65,6 +65,36 @@ No wallets or funds are required.
 
 Tests use the [SDK Blockbook fixture generator](https://github.com/SamiAhmed7777/triangles-sdk/blob/561efee0401f1e877e4239bd2f3bfe52c2f283c5/explorer/blockbook/fixtures.mjs) and [classic transaction serialization](https://github.com/SamiAhmed7777/triangles_v5/blob/v6.2.6.8/src/main.h). The adapter only checks structural consistency; it does not authenticate the daemon, verify consensus or prove chain identity. A verified stable canonical snapshot, durable store-scoped address allocation, a running isolated node, and a disabled-by-default payment handler still need implementation. No RPC or network connection is made in these tests.
 
+## Installation and configuration (isolated development use)
+
+The plugin is not published yet. Build a test candidate with
+`scripts/package-candidate.sh` (see [docs/PACKAGE-CANDIDATE.md](docs/PACKAGE-CANDIDATE.md))
+or use the seven-day CI artifact from a successful **TRI BTCPay package candidate**
+run.
+
+1. On a disposable BTCPay Server 2.5.0 instance, open **Manage Plugins → Upload
+   Plugin**, upload the inner `.btcpay` archive, and restart BTCPay Server.
+2. Configure the classic TRI node connection with environment variables on the
+   BTCPay Server container: `BTCPAY_TRI_DAEMON_URI` (required, e.g.
+   `http://<daemon-host>:<rpc-port>/`), `BTCPAY_TRI_DAEMON_USERNAME`,
+   `BTCPAY_TRI_DAEMON_PASSWORD`, and optionally `BTCPAY_TRI_WALLET_NAME`. The
+   daemon must run with `-addressindex=1 -txindex=1` and use a build that
+   includes the merged address-index serialization fix.
+3. Restart BTCPay Server, open the store, and use the **Triangles** store
+   settings page to enable TRI payments and optionally set the confirmation
+   threshold. The page also shows the store-scoped address-pool counts.
+4. Create an invoice; the checkout shows the `triangles:` payment link/QR and
+   the listener settles it from canonical block evidence.
+
+Do not point this development build at mainnet funds or expose it publicly.
+Operator warning: a confirmation threshold of `0` (including BTCPay's
+HighSpeed default when no store threshold is set) settles mempool transactions
+before any block confirmation; use a threshold of at least `1` unless you
+explicitly accept zero-confirmation risk. Non-canonical block evidence and
+canonical-check RPC failures never settle.
+See [docs/E2E.md](docs/E2E.md) for the isolated lab and
+[docs/SUBMISSION.md](docs/SUBMISSION.md) for the Plugin Builder checklist.
+
 ## Source audit and remaining work
 
 - [triangles-sdk](https://github.com/SamiAhmed7777/triangles-sdk):

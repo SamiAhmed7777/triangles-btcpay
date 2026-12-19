@@ -16,6 +16,7 @@ using BTCPayServer.Services.Invoices;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json.Linq;
+using Triangles.InvoicePolicy;
 
 namespace BTCPayServer.Plugins.Triangles;
 
@@ -216,7 +217,7 @@ public class TriListener : BackgroundService
                     continue;
                 }
 
-                var (blockHash, height, confirmations, blockOk) = await CanonicalBlockAsync(tx, rpc, tip, ct);
+                var (blockHash, height, confirmations, state, blockOk) = await CanonicalBlockAsync(tx, rpc, tip, ct);
                 if (!blockOk)
                 {
                     scanHealthy = false;
@@ -251,7 +252,9 @@ public class TriListener : BackgroundService
                         AmountUnits = units,
                         InvoiceSettledConfirmationThreshold = promptDetails.InvoiceSettledConfirmationThreshold
                     };
-                    var status = confirmations >= required ? PaymentStatus.Settled : PaymentStatus.Processing;
+                    var status = SettlementDecision.CanSettle(state, confirmations, required)
+                        ? PaymentStatus.Settled
+                        : PaymentStatus.Processing;
 
                     if (existing.TryGetValue(id, out var prior))
                     {
@@ -314,37 +317,41 @@ public class TriListener : BackgroundService
         }
     }
 
-    private static async Task<(string? BlockHash, long Height, int Confirmations, bool Ok)> CanonicalBlockAsync(
+    private static async Task<(string? BlockHash, long Height, int Confirmations, SettlementState State, bool Ok)> CanonicalBlockAsync(
         JsonElement tx, TriRpcClient rpc, long tip, CancellationToken ct)
     {
         if (!tx.TryGetProperty("blockhash", out var bh) || bh.ValueKind != JsonValueKind.String)
         {
-            return (null, 0, 0, true); // mempool: pending, never confirmed
+            return (null, 0, 0, SettlementState.Mempool, true);
         }
         var blockHash = bh.GetString();
         if (string.IsNullOrEmpty(blockHash))
         {
-            return (null, 0, 0, true);
+            return (null, 0, 0, SettlementState.Mempool, true);
         }
         try
         {
             var block = await rpc.GetBlockAsync(blockHash, ct);
             if (!block.TryGetProperty("height", out var h) || h.ValueKind != JsonValueKind.Number)
             {
-                return (blockHash, 0, 0, true);
+                return (blockHash, 0, 0, SettlementState.Unknown, false);
             }
             var height = h.GetInt64();
+            if (height < 0 || height > tip)
+            {
+                return (blockHash, height, 0, SettlementState.Unknown, false);
+            }
             var canonicalHash = await rpc.GetBlockHashAsync(height, ct);
             if (!string.Equals(canonicalHash, blockHash, StringComparison.OrdinalIgnoreCase))
             {
-                return (blockHash, height, 0, true); // not the canonical block at that height
+                return (blockHash, height, 0, SettlementState.NonCanonicalBlock, true);
             }
             var confirmations = (int)Math.Max(0, tip - height + 1);
-            return (blockHash, height, confirmations, true);
+            return (blockHash, height, confirmations, SettlementState.CanonicalBlock, true);
         }
         catch (TriRpcException)
         {
-            return (blockHash, 0, 0, false);
+            return (blockHash, 0, 0, SettlementState.Unknown, false);
         }
     }
 
