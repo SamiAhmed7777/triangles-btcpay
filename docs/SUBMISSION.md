@@ -6,7 +6,7 @@ Source: [BTCPay Server — Package and publish a plugin](https://docs.btcpayserv
 
 - [x] Publicly cloneable Git repository (`SamiAhmed7777/triangles-btcpay` is public).
 - [x] Plugin metadata in the `.csproj`: `Product=Cryptographic Triangles`,
-      `Description`, `Version=0.2.0`.
+      `Description`, `Version=0.2.1`.
 - [x] Stable assembly/plugin identifier `BTCPayServer.Plugins.Triangles`.
 - [x] Dependency condition declared: `BTCPayServer >= 2.5.0`.
 - [x] Clean Release build from committed source via
@@ -19,7 +19,7 @@ Source: [BTCPay Server — Package and publish a plugin](https://docs.btcpayserv
 - [x] Owner selected MIT; root [LICENSE](../LICENSE) added.
 - [ ] Verify GitHub license metadata after merge and confirm applicable third-party notices for the distributed package.
 - [ ] Logo, screenshots, and demonstration video for the directory listing.
-- [ ] Final release notes and version bump if the release is not 0.2.0.
+- [ ] Final release notes and version bump if the release is not 0.2.1.
 
 ## Plugin Builder steps (requires operator account)
 
