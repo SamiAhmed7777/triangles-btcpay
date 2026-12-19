@@ -18,4 +18,21 @@
     </ProjectReference>
     <ProjectReference Include="../Triangles.InvoicePolicy/Triangles.InvoicePolicy.csproj" />
   </ItemGroup>
+  <!-- Plugin Builder packs the entire publish directory. The BTCPay host
+       supplies its own assemblies; match the tested CI package allowlist. -->
+  <Target Name="RestrictTrianglesPluginPublish" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <_TrianglesPluginPublish Include="@(ResolvedFileToPublish)"
+          Condition="'%(ResolvedFileToPublish.RelativePath)' == '$(AssemblyName).dll'
+                 Or '%(ResolvedFileToPublish.RelativePath)' == '$(AssemblyName).deps.json'
+                 Or '%(ResolvedFileToPublish.RelativePath)' == 'Triangles.InvoicePolicy.dll'
+                 Or '%(ResolvedFileToPublish.RelativePath)' == 'Microsoft.Data.Sqlite.dll'
+                 Or '%(ResolvedFileToPublish.RelativePath)' == 'SQLitePCLRaw.batteries_v2.dll'
+                 Or '%(ResolvedFileToPublish.RelativePath)' == 'SQLitePCLRaw.core.dll'
+                 Or '%(ResolvedFileToPublish.RelativePath)' == 'SQLitePCLRaw.provider.e_sqlite3.dll'
+                 Or $([System.Text.RegularExpressions.Regex]::IsMatch('%(ResolvedFileToPublish.RelativePath)', '^runtimes[/\\][^/\\]+[/\\]native[/\\](lib)?e_sqlite3\.(dll|so|dylib)$'))" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" />
+      <ResolvedFileToPublish Include="@(_TrianglesPluginPublish)" />
+    </ItemGroup>
+  </Target>
 </Project>
