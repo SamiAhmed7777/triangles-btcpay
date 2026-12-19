@@ -86,7 +86,6 @@ packaging, workflow permissions, secrets. Results:
   independent audit has been performed yet).
 - Patched host verification: official `btcpayserver/btcpayserver:2.5.0` image
   ships `Microsoft.AspNetCore.Mvc.NewtonsoftJson` 10.0.16 (matches the patched
-  NuGet package); local source builds still warn `NU1903` from
-  `BTCPayServer.Common` 10.0.15, so require a host that resolves 10.0.16. The
+  NuGet package). The build now pins the patched package in Common and checks both restore graphs. Verify the deployed host independently. The
   plugin package itself ships no Newtonsoft.Json host assembly.
 - No mainnet funds, production store, or public exposure during testing.

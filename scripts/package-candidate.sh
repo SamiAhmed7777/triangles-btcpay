@@ -40,6 +40,24 @@ trap 'rm -rf -- "$stage"' EXIT
 dotnet build "$project/$plugin.csproj" -c Release -m:1 -p:CopyLocalLockFileAssemblies=true
 dotnet build "$packer/BTCPayServer.PluginPacker.csproj" -c Release -m:1 -p:StaticWebAssetsEnabled=false
 
+# Verify the actual restore graph, including the standalone Common project.
+python3 - "$host" <<'PY'
+import json
+from pathlib import Path
+import re
+import sys
+
+package = "Microsoft.AspNetCore.Mvc.NewtonsoftJson"
+for project in ("BTCPayServer.Common", "BTCPayServer"):
+    assets = Path(sys.argv[1]) / project / "obj" / "project.assets.json"
+    libraries = json.loads(assets.read_text(encoding="utf-8"))["libraries"]
+    versions = [key.split("/", 1)[1] for key in libraries
+                if key.partition("/")[0].casefold() == package.casefold()]
+    if len(versions) != 1 or not re.fullmatch(r"10\.0\.[0-9]+", versions[0]) or int(versions[0].split(".")[2]) < 16:
+        raise SystemExit(f"{project}: expected patched {package} 10.0.16 or later in 10.0.x, got {versions}")
+    print(f"{project}: verified {package} {versions[0]}")
+PY
+
 # Do not ship the host server, debug output or configuration files. Its plugin
 # loader provides the host assemblies. Ship only TRI and its SQLite runtime.
 files=(

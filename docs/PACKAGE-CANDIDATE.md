@@ -2,6 +2,8 @@
 
 This workflow creates a test archive for a disposable BTCPay Server 2.5.0 instance. It does not publish a release, upload to Plugin Builder, enable a production store, or include a TRI daemon. A green packaging job proves the archive was built and verified, not that BTCPay can install or run it.
 
+The build pins Microsoft.AspNetCore.Mvc.NewtonsoftJson 10.0.16 for BTCPayServer.Common to match the host application. Packaging checks both restored dependency graphs against [GHSA-ffhp-5cmr-mj35](https://github.com/advisories/GHSA-ffhp-5cmr-mj35). Verify the deployed host separately. Installing TRI cannot patch a server's own assemblies.
+
 ## Get or build the package
 
 - From a successful **TRI BTCPay package candidate** Actions run, download the **tri-btcpay-test-candidate** artifact. Extract the outer Actions ZIP; the inner `.btcpay` file is the one to upload.
@@ -23,7 +25,7 @@ Use the **Classic TRI daemon test source** commit recorded in `BUILD-INFO.txt` (
 - **Lifecycle:** exact payment, partial payment, duplicate observation, BTCPay restart recovery, and reorg retraction/re-inclusion all PASS.
 - **Upgrade (daemon/index):** started the published v6.2.6.8 daemon with a fresh disposable chain, imported a disposable key, mined 19 blocks, paid invoice A (5 TRI) and confirmed the old index returned empty `getaddresstxids` and BTCPay kept the invoice New. Backed up the data directory, stopped the daemon, and rebuilt derived state with the pinned `dd4e10f` build. `getaddresstxids` then returned invoice A's txid, BTCPay settled invoice A, and a subsequent invoice B payment settled. This validates index rebuild/restoration from backed-up block data on a short isolated chain.
 - **Plugin package upgrade (in-place):** installed the earlier candidate (`2b6ef82`, package SHA-256 `36e6c98c954180ad7eba629ee43c9d05c0ac46d5c3571c23ae2ddb2ce7c98c08`) into the disposable BTCPay instance, configured a TRI-enabled store and created an invoice; the old settings page returned HTTP 500 as expected. Uploaded the new candidate (`1ae955c`, package SHA-256 `bb0deee4f0da2128d8988825337f2ae196e305d6a87410ee32a20f1b5a67b10f`) over the existing install through the plugin manager without uninstalling, restarted, and confirmed the loaded plugin DLL hash matched the new archive. Existing store settings (confirmation threshold 1), address pool (20 free / 43 total), and the old invoice destination/status were preserved; the settings page and nav link worked; the old invoice was paid and Settled, and a new invoice also Settled.
-- **Host:** the official `btcpayserver/btcpayserver:2.5.0` image ships `Microsoft.AspNetCore.Mvc.NewtonsoftJson` 10.0.16 (DLL SHA-256 matches the NuGet 10.0.16 package), not the vulnerable 10.0.15 affected by GHSA-ffhp-5cmr-mj35. The source build still emits `NU1903` from `BTCPayServer.Common`'s 10.0.15 reference, but the application resolves 10.0.16.
+- **Host:** the official `btcpayserver/btcpayserver:2.5.0` image ships `Microsoft.AspNetCore.Mvc.NewtonsoftJson` 10.0.16 (DLL SHA-256 matches the NuGet 10.0.16 package), not the vulnerable 10.0.15 affected by GHSA-ffhp-5cmr-mj35. The previous source build emitted `NU1903` from `BTCPayServer.Common`'s 10.0.15 reference, but the application resolves 10.0.16.
 - **SDK:** `global.json` pins .NET SDK 10.0.405 and `scripts/package-candidate.sh` rejects a different SDK, so `BUILD-INFO.txt` records the pinned version.
 
 Upstream instructions: [BTCPay plugin packaging and local installation](https://docs.btcpayserver.org/Developers/plugins/publishing/).
