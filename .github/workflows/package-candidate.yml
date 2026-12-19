@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'native/**'
+      - '.gitmodules'
+      - '.upstream/btcpayserver'
+      - 'global.json'
       - 'scripts/package-candidate.sh'
       - '.github/workflows/package-candidate.yml'
   workflow_dispatch:
@@ -18,13 +21,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Check out the pinned BTCPay Server source and packer
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
-          repository: btcpayserver/btcpayserver
-          ref: 95bc38a49989f27b350713f3b170a581c71c7285
-          path: .upstream/btcpayserver
-          persist-credentials: false
+          submodules: recursive
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         with:
           dotnet-version: '10.0.405'
@@ -37,3 +34,29 @@ jobs:
           path: ${{ runner.temp }}/tri-btcpay-candidate/
           if-no-files-found: error
           retention-days: 7
+  builder-publish:
+    name: Plugin Builder publish preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: '10.0.400'
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/builder-dotnet
+      - name: Restore and publish from the configured plugin directory
+        working-directory: native/BTCPayServer.Plugins.Triangles
+        run: |
+          set -euo pipefail
+          test "$(dotnet --version)" = '10.0.400'
+          dotnet --info
+          dotnet restore BTCPayServer.Plugins.Triangles.csproj --property:Configuration=Release
+          dotnet publish BTCPayServer.Plugins.Triangles.csproj --configuration Release --output "$RUNNER_TEMP/tri-builder-publish" --no-restore
+          test -s "$RUNNER_TEMP/tri-builder-publish/BTCPayServer.Plugins.Triangles.dll"
+          test -s "$RUNNER_TEMP/tri-builder-publish/Triangles.InvoicePolicy.dll"
+          find "$RUNNER_TEMP/tri-builder-publish" -maxdepth 1 -type f -name '*.dll' -printf '%f\n' | sort

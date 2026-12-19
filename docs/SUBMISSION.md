@@ -27,7 +27,10 @@ Source: [BTCPay Server — Package and publish a plugin](https://docs.btcpayserv
    URL.
 3. In **Settings**, set the Git repository URL, documentation URL, branch/tag,
    plugin directory `native/BTCPayServer.Plugins.Triangles`, and build
-   configuration `Release`.
+   configuration `Release`. Initialize the pinned dependency via the public
+   recursive submodule checkout. The plugin directory accepts the .NET 10.0.4xx
+   SDK band for Builder; repository-root packaging still pins 10.0.405.
+   Verify the exact hosted SDK and package contents on the actual Builder run.
 4. Create a build, review the resolved commit/manifest/version/compatibility
    range, and download the pre-release `.btcpay` package.
 5. Upload that exact package to a disposable BTCPay Server 2.5.0 instance via
