@@ -132,3 +132,9 @@ payment tx) → wait for the plugin listener → assert invoice status:
 exact payment → Settled; partial payment → Processing then Settled; duplicate
 observation → one payment row; BTCPay restart → state survives; reorg (longer
 fork excluding the payment) → payment retracted.
+
+Verified against BTCPay Server 2.5.0 + plugin 0.2.0 on an isolated loopback
+classic daemon (no peers), using `e2e_lifecycle.py`: `exact_payment`,
+`partial_payment`, `duplicate_detection`, `restart_recovery` and `reorg` all
+returned PASS. This verifies plugin behavior on the isolated stack only, not
+chain safety or mainnet operation.

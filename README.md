@@ -1,6 +1,6 @@
 # Cryptographic Triangles for BTCPay Server
 
-**Development only. The plugin registers TRI as a chain payment method, allocates a unique address per invoice from a durable pool and renders the checkout. Settlement is implemented but has not been exercised against a chain with blocks — see [docs/E2E.md](docs/E2E.md).**
+**Development only. The plugin registers TRI as a chain payment method, allocates a unique address per invoice from a durable store-scoped pool, renders the checkout, and settles or retracts payments from canonical block evidence. Exact payment, partial payment, duplicate observation, BTCPay restart recovery and reorg retraction were verified on an isolated loopback chain — see [docs/E2E.md](docs/E2E.md). No release publication or production deployment.**
 
 This independent project follows the [BTCPay altcoin development guide](https://docs.btcpayserver.org/Development/Altcoins/).
 BTCPay requires a plugin derived from BaseBTCPayServerPlugin plus separate
@@ -43,12 +43,11 @@ harness (25 deterministic cases):
 
 The plugin entry point extends BTCPay's `BaseBTCPayServerPlugin`. Since the
 network/payment-handler milestone it registers the TRI chain network, a payment
-handler that reserves one address per invoice from a durable pool
+handler that reserves one address per invoice from a durable store-scoped pool
 (`TrianglesPlugin.Addresses`, `SELECT ... FOR UPDATE SKIP LOCKED`), a JSON-RPC
 client for the node, payment-link and checkout-model extensions, a background
-address-pool refill service and a settlement listener (`TriListener`). It does
-**not** yet ship a merchant settings page, and settlement has not been run
-against a chain with blocks. CI builds the plugin
+address-pool refill service, a settlement listener (`TriListener`) and a
+merchant settings page. CI builds the plugin
 against the source of [BTCPay v2.5.0](https://github.com/btcpayserver/btcpayserver/releases/tag/v2.5.0)
 at commit `95bc38a49989f27b350713f3b170a581c71c7285`, and runs the independent
 fixtures on Ubuntu, Windows and macOS. It does not publish artifacts or deploy.
@@ -82,17 +81,13 @@ Tests use the [SDK Blockbook fixture generator](https://github.com/SamiAhmed7777
   Do not rely on getreceivedbyaddress minconf to settle payments.
 
 Next milestones:
-1. The v2.5.0 plugin entry point and C# fixtures are in place. Next, design
-   the network descriptor and store-scoped payment method UI and handler;
-   keep them disabled until isolated node evidence and integration tests exist.
-2. Establish compatible isolated TRI daemon facilities and a verified
-   development Docker Compose configuration (BTCPay dependencies and TRI
-   node). Do not assume -regtest exists or change consensus rules to simulate it.
-3. Implement a durable test-only address provider and chain evidence adapter
-   with verified daemon schemas, identity, synchronization and reorg behavior.
-   Use confirmed output evidence, not lifetime receipt totals. Verify
-   transaction outputs, block membership and chain tip consistently.
-4. Run full BTCPay plugin and disposable node tests, independently compare
-   Python and .NET fixtures, and verify restart/reconciliation
-   before considering any merchant use. No release publication or deployment
-   in this milestone.
+1. Keep release publication, production deployment and live-value merchant
+   pilots out of scope until an independent security review and operator
+   approval. The isolated test stack is not a production gateway.
+2. Package the verified isolated daemon + BTCPay development stack as a
+   documented local Compose setup without changing consensus rules.
+3. Extend the isolated harness to additional merchant-facing flows (refund and
+   multi-invoice store operations) before any hosted use.
+4. Re-run the full plugin and disposable-node tests on release candidates,
+   including restart/reconciliation and reorg checks. No release publication or
+   deployment in this milestone.
