@@ -1,0 +1,8 @@
+<Project>
+  <!-- The BTCPay reference graph can reach the same project with different
+       properties. Serialize project-reference builds so they cannot both
+       write the same output when Plugin Builder invokes dotnet publish. -->
+  <PropertyGroup>
+    <BuildInParallel>false</BuildInParallel>
+  </PropertyGroup>
+</Project>

@@ -3,7 +3,6 @@ __pycache__/
 *.sqlite
 bin/
 obj/
-.upstream/
 *.sqlite-journal
 *.sqlite-wal
 *.sqlite-shm

@@ -50,12 +50,14 @@ address-pool refill service, a settlement listener (`TriListener`) and a
 merchant settings page. CI builds the plugin
 against the source of [BTCPay v2.5.0](https://github.com/btcpayserver/btcpayserver/releases/tag/v2.5.0)
 at commit `95bc38a49989f27b350713f3b170a581c71c7285`, and runs the independent
-fixtures on Ubuntu, Windows and macOS. It does not publish artifacts or deploy.
+fixtures on Ubuntu, Windows and macOS. Packaging CI saves a short-lived test artifact only.
 
-For a local plugin build, place a checkout of that exact upstream commit at
-`.upstream/btcpayserver` (not tracked by this repository); then:
+The BTCPay source is pinned as a public HTTPS Git submodule at
+`.upstream/btcpayserver`. After a recursive clone, or in an existing checkout
+without a manually cloned directory at that path, run:
 
-    dotnet build native/BTCPayServer.Plugins.Triangles/BTCPayServer.Plugins.Triangles.csproj --configuration Release
+    git submodule update --init --recursive
+    dotnet build native/BTCPayServer.Plugins.Triangles/BTCPayServer.Plugins.Triangles.csproj --configuration Release -m:1
 
 No wallets or funds are required.
 

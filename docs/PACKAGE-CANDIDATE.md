@@ -5,7 +5,7 @@ This workflow creates a test archive for a disposable BTCPay Server 2.5.0 instan
 ## Get or build the package
 
 - From a successful **TRI BTCPay package candidate** Actions run, download the **tri-btcpay-test-candidate** artifact. Extract the outer Actions ZIP; the inner `.btcpay` file is the one to upload.
-- Locally, use a clean committed plugin checkout, .NET SDK 10.0.405 on Linux, Python 3 and the pinned BTCPay Server checkout in `.upstream/btcpayserver`. See the [existing build instructions](../README.md) for the upstream pin. From the repository root run `bash scripts/package-candidate.sh /absolute/path/to/new-output`.
+- Locally, use a clean committed plugin checkout, .NET SDK 10.0.405 on Linux, Python 3 and initialize the pinned BTCPay Server submodule with `git submodule update --init --recursive`. From the repository root run `bash scripts/package-candidate.sh /absolute/path/to/new-output`.
 - The packer writes the archive, manifest, and `SHA256SUMS`. In that output directory, run `sha256sum -c SHA256SUMS`; save `BUILD-INFO.txt` with the test results. The package contains no real wallet data, credentials, or host assemblies.
 
 ## Disposable install and upgrade tests
