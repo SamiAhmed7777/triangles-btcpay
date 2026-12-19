@@ -12,7 +12,8 @@ Source: [BTCPay Server — Package and publish a plugin](https://docs.btcpayserv
 - [x] Clean Release build from committed source via
       `scripts/package-candidate.sh` (pinned .NET SDK 10.0.405 in `global.json`).
 - [x] Tests committed and passing: Python fixtures (18), native .NET fixtures
-      (26), plugin build, and isolated lifecycle/install/upgrade verification.
+      (26), plugin build, isolated lifecycle, and in-place plugin-package upgrade
+      from the earlier candidate over an existing install.
 - [x] User-facing installation/configuration documentation (README +
       `docs/PACKAGE-CANDIDATE.md` + `docs/E2E.md`).
 - [ ] License file and repository license metadata (currently no license set).
