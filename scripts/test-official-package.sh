@@ -35,7 +35,7 @@ check_boot() {
   started=$(docker inspect -f '{{.State.StartedAt}}' "$name")
   for i in {1..65}; do
     if docker run --rm --network "$name" curlimages/curl:8.12.1 -fsS --max-time 3 -o /dev/null -w "%{http_code}" "http://$name:8080/" >status 2>/dev/null; then
-      if grep -Eq '^[23][0-9]{2}; then break; fi
+      if grep -Eq '^[23][0-9]{2}$' status; then break; fi
     fi
     sleep 2
   done
@@ -44,46 +44,7 @@ check_boot() {
   cat status
   grep -F "Running plugin $id - 0.2.1" log
   grep -F 'TRI payments are disabled' log
-  grep -q '2.5.0' info.json
-  test ! -f plugins/commands
-  cmp expected.dll "plugins/$id/$id.dll"
-  echo 'Server healthy, exact DLL loaded, missing RPC keeps payments disabled.'
-}
-install_package
-docker run -d --name "$name" --network "$name" -v "$work/plugins:/plugins" \
-  -e BTCPAY_NODEFAULTCHAIN=true -e BTCPAY_CHAINS="" -e BTCPAY_BIND=0.0.0.0:8080 \
-  -e BTCPAY_PLUGINDIR=/plugins -e BTCPAY_NETWORK=regtest -e BTCPAY_DATADIR=/datadir \
-  -e "BTCPAY_POSTGRES=Host=$pg;Port=5432;Database=btcpay;Username=btcpay;Password=fixture" \
-  btcpayserver/btcpayserver:2.5.0
-check_boot
-docker stop "$name"
-install_package
-docker start "$name"
-check_boot
- status; then break; fi
-    fi
-    sleep 2
-  done
-  docker logs "$name" >log 2>&1
-  grep -F "Running plugin $id - 0.2.1" log
-  grep -F 'TRI payments are disabled' log
-  grep -Eq '^[23][0-9]{2}
-  test ! -f plugins/commands
-  cmp expected.dll "plugins/$id/$id.dll"
-  echo 'Server healthy, exact DLL loaded, missing RPC keeps payments disabled.'
-}
-install_package
-docker run -d --name "$name" --network "$name" -v "$work/plugins:/plugins" \
-  -e BTCPAY_NODEFAULTCHAIN=true -e BTCPAY_CHAINS="" -e BTCPAY_BIND=0.0.0.0:8080 \
-  -e BTCPAY_PLUGINDIR=/plugins -e BTCPAY_NETWORK=regtest -e BTCPAY_DATADIR=/datadir \
-  -e "BTCPAY_POSTGRES=Host=$pg;Port=5432;Database=btcpay;Username=btcpay;Password=fixture" \
-  btcpayserver/btcpayserver:2.5.0
-check_boot
-docker stop "$name"
-install_package
-docker start "$name"
-check_boot
- status
+  grep -Eq '^[23][0-9]{2}$' status
   test ! -f plugins/commands
   cmp expected.dll "plugins/$id/$id.dll"
   echo 'Server healthy, exact DLL loaded, missing RPC keeps payments disabled.'
