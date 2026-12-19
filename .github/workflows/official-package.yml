@@ -3,16 +3,21 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'scripts/tri-fixture.py'
       - 'scripts/test-official-package.sh'
       - '.github/workflows/official-package.yml'
 permissions:
   contents: read
 jobs:
   install-restart:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [clean, upgrade]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           persist-credentials: false
-      - run: bash scripts/test-official-package.sh
+      - run: bash scripts/test-official-package.sh ${{ matrix.mode }}
