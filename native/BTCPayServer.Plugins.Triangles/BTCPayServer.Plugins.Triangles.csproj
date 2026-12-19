@@ -7,7 +7,7 @@
     <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
     <Product>Cryptographic Triangles</Product>
     <Description>BTCPay Server plugin adding Cryptographic Triangles (TRI) as a payment method.</Description>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

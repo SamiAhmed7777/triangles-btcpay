@@ -57,7 +57,7 @@ docker run -d --name tri-verify-btcpay --network tri-verify-net \
 `docker logs tri-verify-btcpay` must show:
 
 ```
-Running plugin BTCPayServer.Plugins.Triangles - 0.2.0
+Running plugin BTCPayServer.Plugins.Triangles - 0.2.1
 TRI node configured at http://172.30.1.1:32413/
 Supported chains: TRI
 ```
