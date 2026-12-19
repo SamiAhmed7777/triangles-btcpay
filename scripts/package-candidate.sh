@@ -4,6 +4,12 @@ set -euo pipefail
 
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo"
+expected_sdk="$(python3 -c 'import json; print(json.load(open("global.json"))["sdk"]["version"])')"
+found_sdk="$(dotnet --version 2>/dev/null || true)"
+if [[ "$found_sdk" != "$expected_sdk" ]]; then
+    echo "Use .NET SDK $expected_sdk from global.json (found ${found_sdk:-dotnet missing})." >&2
+    exit 2
+fi
 if [[ "$#" != 1 ]]; then
     echo "Usage: bash $0 NEW_OUTPUT_DIRECTORY (absolute path)" >&2
     exit 2

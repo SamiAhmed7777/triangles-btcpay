@@ -4,6 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
     <Product>Cryptographic Triangles</Product>
     <Description>BTCPay Server plugin adding Cryptographic Triangles (TRI) as a payment method.</Description>
     <Version>0.2.0</Version>

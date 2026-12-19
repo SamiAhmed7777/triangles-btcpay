@@ -251,5 +251,22 @@ Test("Reject negative and excessive serialized amounts", () =>
     Throws<ArgumentException>(() => Normalize(RawFixture("01" + PaymentOutput(OfflineInvoicePolicy.MaxUnits + 1))));
     Throws<ArgumentException>(() => Normalize(RawFixture("02" + PaymentOutput(OfflineInvoicePolicy.MaxUnits) + PaymentOutput(1))));
 });
+Test("Non-canonical or failed canonical checks never settle at zero confirmations", () =>
+{
+    Check(!SettlementDecision.CanSettle(SettlementState.NonCanonicalBlock, 0, 0));
+    Check(!SettlementDecision.CanSettle(SettlementState.NonCanonicalBlock, 5, 0));
+    Check(!SettlementDecision.CanSettle(SettlementState.NonCanonicalBlock, 5, 1));
+    Check(!SettlementDecision.CanSettle(SettlementState.Unknown, 0, 0));
+    Check(!SettlementDecision.CanSettle(SettlementState.Unknown, 5, 1));
+    Check(SettlementDecision.CanSettle(SettlementState.Mempool, 0, 0));
+    Check(!SettlementDecision.CanSettle(SettlementState.Mempool, 0, 1));
+    Check(!SettlementDecision.CanSettle(SettlementState.Mempool, 0, -1));
+    Check(SettlementDecision.CanSettle(SettlementState.CanonicalBlock, 1, 0));
+    Check(SettlementDecision.CanSettle(SettlementState.CanonicalBlock, 1, 1));
+    Check(!SettlementDecision.CanSettle(SettlementState.CanonicalBlock, 0, 0));
+    Check(!SettlementDecision.CanSettle(SettlementState.CanonicalBlock, 0, 1));
+    Check(!SettlementDecision.CanSettle(SettlementState.CanonicalBlock, -1, 0));
+    Check(!SettlementDecision.CanSettle(SettlementState.CanonicalBlock, 3, -1));
+});
 
 Console.WriteLine($"Passed {passed} native synthetic fixture tests.");
