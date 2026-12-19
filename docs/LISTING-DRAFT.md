@@ -43,7 +43,7 @@ The changes preparing a clean checkout for the official Builder are currently in
 
 ## Evidence and outstanding decisions
 
-- [x] Owner selected MIT; standard license text with the same copyright attribution as the TRI SDK is included at the repository root.
+- [x] Owner selected MIT; standard license text with the owner-specified copyright attribution is included at the repository root.
 - [ ] Verify GitHub detects MIT on the default branch after merge and verify rights and applicable third-party notices for the exact distributed archive.
 - [ ] PR #7 is out of draft, reviewed, all applicable checks passed for the exact head, merged without bypass, and main verified.
 - [ ] An actual hosted Plugin Builder **unreleased** build has been produced. Record the exact source commit, SDK, manifest/version, compatibility, archive SHA-256, and sanitized build evidence.
