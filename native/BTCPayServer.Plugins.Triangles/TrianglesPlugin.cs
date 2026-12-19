@@ -65,10 +65,10 @@ public sealed class TrianglesPlugin : BaseBTCPayServerPlugin
         var logger = serviceProvider.GetRequiredService<ILogger<TrianglesPlugin>>();
         var result = new TriConfiguration();
 
-        var daemonUri = configuration.GetOrDefault<Uri>("BTCPAY_TRI_DAEMON_URI", null);
-        var username = configuration.GetOrDefault<string>("BTCPAY_TRI_DAEMON_USERNAME", null);
-        var password = configuration.GetOrDefault<string>("BTCPAY_TRI_DAEMON_PASSWORD", null);
-        var wallet = configuration.GetOrDefault<string>("BTCPAY_TRI_WALLET_NAME", null);
+        var daemonUri = configuration.GetOrDefault<Uri?>("BTCPAY_TRI_DAEMON_URI", null);
+        var username = configuration.GetOrDefault<string?>("BTCPAY_TRI_DAEMON_USERNAME", null);
+        var password = configuration.GetOrDefault<string?>("BTCPAY_TRI_DAEMON_PASSWORD", null);
+        var wallet = configuration.GetOrDefault<string?>("BTCPAY_TRI_WALLET_NAME", null);
 
         if (daemonUri is null)
         {
