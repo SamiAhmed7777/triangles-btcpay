@@ -16,7 +16,8 @@ Source: [BTCPay Server — Package and publish a plugin](https://docs.btcpayserv
       from the earlier candidate over an existing install.
 - [x] User-facing installation/configuration documentation (README +
       `docs/PACKAGE-CANDIDATE.md` + `docs/E2E.md`).
-- [ ] License file and repository license metadata (currently no license set).
+- [x] Owner selected MIT; root [LICENSE](../LICENSE) added.
+- [ ] Verify GitHub license metadata after merge and confirm applicable third-party notices for the distributed package.
 - [ ] Logo, screenshots, and demonstration video for the directory listing.
 - [ ] Final release notes and version bump if the release is not 0.2.0.
 

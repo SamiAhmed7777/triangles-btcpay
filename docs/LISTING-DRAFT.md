@@ -13,6 +13,7 @@ This is preparation material for review only. It is not a published release, a p
 | Branch | main (pin and record the resolved reviewed commit) |
 | Plugin directory | native/BTCPayServer.Plugins.Triangles |
 | Build configuration | Release |
+| License | MIT (owner-approved; see [LICENSE](../LICENSE)) |
 | Assembly identifier | BTCPayServer.Plugins.Triangles |
 | Candidate version | 0.2.0 (verify against the final build manifest) |
 | Tested host | BTCPay Server 2.5.0 in a disposable environment; do not claim other versions have been tested |
@@ -42,7 +43,8 @@ The changes preparing a clean checkout for the official Builder are currently in
 
 ## Evidence and outstanding decisions
 
-- [ ] Owner confirms an appropriate license, source rights, and notices; no license was set when this draft was prepared. Related TRI SDK and BTCPay Server repositories identify MIT, but the plugin's license must be explicitly chosen by its rights holder.
+- [x] Owner selected MIT; standard license text with the same copyright attribution as the TRI SDK is included at the repository root.
+- [ ] Verify GitHub detects MIT on the default branch after merge and verify rights and applicable third-party notices for the exact distributed archive.
 - [ ] PR #7 is out of draft, reviewed, all applicable checks passed for the exact head, merged without bypass, and main verified.
 - [ ] An actual hosted Plugin Builder **unreleased** build has been produced. Record the exact source commit, SDK, manifest/version, compatibility, archive SHA-256, and sanitized build evidence.
 - [ ] Install that exact archive via the plugin manager on a disposable compatible BTCPay instance; record configuration, lifecycle, restart, reconciliation, reorganization and upgrade test outcomes.
