@@ -1,0 +1,98 @@
+# Disposable acceptance only. No host port mappings and no external network.
+services:
+  tri:
+    image: tri-daemon-candidate:dd4e10f
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command:
+      - -conf=/run/tri/triangles.conf
+      - -server=1
+      - -rpcbind=*
+      - -rpcallowip=172.31.91.3
+      - -rpcport=19112
+      - -notor=1
+      - -recovery-mode=1
+      - -i2p=0
+      - -listen=0
+      - -upnp=0
+      - -nobootstrap=1
+      - -snapshot=0
+      - -staking=0
+      - -keypool=50
+      - -addressindex=1
+      - -txindex=1
+      - -connect=127.0.0.1:1
+      - -noseedurl=1
+      - -onionseed=0
+      - -dnsseed=0
+    volumes:
+      - tri_data:/data
+      - "${TRI_LAB_DIR:?set disposable lab directory}/triangles.conf:/run/tri/triangles.conf:ro"
+    networks:
+      lab:
+        ipv4_address: 172.31.91.2
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    stop_grace_period: 90s
+    healthcheck:
+      test: ["CMD","triangles-cli","-datadir=/data","-conf=/run/tri/triangles.conf","-rpcport=19112","getblockcount"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: btcpay
+      POSTGRES_PASSWORD: "${TRI_LAB_PG_PASSWORD:?generate a lab password}"
+      POSTGRES_DB: btcpay
+    volumes: [pg_data:/var/lib/postgresql/data]
+    networks: [lab]
+    healthcheck:
+      test: ["CMD","pg_isready","-h","127.0.0.1","-U","btcpay"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  btcpay:
+    image: btcpayserver/btcpayserver:2.5.0
+    environment:
+      BTCPAY_NODEFAULTCHAIN: "true"
+      BTCPAY_CHAINS: ""
+      BTCPAY_BIND: 0.0.0.0:8080
+      BTCPAY_PLUGINDIR: /plugins
+      BTCPAY_NETWORK: regtest
+      BTCPAY_DATADIR: /datadir
+      BTCPAY_POSTGRES: "Host=postgres;Port=5432;Database=btcpay;Username=btcpay;Password=${TRI_LAB_PG_PASSWORD}"
+      BTCPAY_TRI_DAEMON_URI: http://tri:19112/
+      BTCPAY_TRI_DAEMON_USERNAME: fixture
+      BTCPAY_TRI_DAEMON_PASSWORD: "${TRI_LAB_RPC_PASSWORD:?generate a lab password}"
+    volumes:
+      - "${TRI_LAB_DIR}/plugins:/plugins"
+      - btcpay_data:/datadir
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tri:
+        condition: service_healthy
+    networks:
+      lab:
+        ipv4_address: 172.31.91.3
+  client:
+    image: python:3.12-alpine
+    profiles: [test]
+    networks: [lab]
+    volumes:
+      - "./acceptance.py:/acceptance.py:ro"
+      - "${TRI_LAB_DIR}/client:/state"
+    entrypoint: ["python","-u","/acceptance.py"]
+networks:
+  lab:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.91.0/24
+          ip_range: 172.31.91.128/25
+volumes:
+  tri_data:
+  pg_data:
+  btcpay_data:
