@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Triangles.InvoicePolicy/Triangles.InvoicePolicy.csproj" />
+    <Compile Include="../BTCPayServer.Plugins.Triangles/Services/TriRpcClient.cs" Link="TriRpcClient.cs" />
   </ItemGroup>
 </Project>

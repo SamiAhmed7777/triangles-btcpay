@@ -7,7 +7,8 @@ namespace BTCPayServer.Plugins.Triangles.Services;
 public class TriRpcException : Exception
 {
     public int? Code { get; }
-    public TriRpcException(string message, int? code = null) : base(message) => Code = code;
+    public TriRpcException(string message, int? code = null, Exception? innerException = null)
+        : base(message, innerException) => Code = code;
 }
 
 /// <summary>
@@ -51,8 +52,26 @@ public class TriRpcClient : IDisposable
         {
             request.Headers.Authorization = AuthenticationHeaderValue.Parse(_authorization);
         }
-        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
-        var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        string body;
+        int statusCode;
+        try
+        {
+            using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+            statusCode = (int)response.StatusCode;
+            body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            // HttpClient.Timeout cancels its own request, not the hosted service.
+            // Treat it as unavailable evidence; do not terminate the polling loop.
+            throw new TriRpcException($"RPC {method}: request timed out", innerException: ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            // An unavailable peer is not negative chain evidence. Let scan callers
+            // distinguish RPC failure from an empty successful response.
+            throw new TriRpcException($"RPC {method}: transport unavailable", innerException: ex);
+        }
         JsonDocument document;
         try
         {
@@ -60,7 +79,7 @@ public class TriRpcClient : IDisposable
         }
         catch (JsonException ex)
         {
-            throw new TriRpcException($"RPC {method}: HTTP {(int)response.StatusCode}, non-JSON body: {ex.Message}");
+            throw new TriRpcException($"RPC {method}: HTTP {statusCode}, non-JSON body: {ex.Message}");
         }
         using (document)
         {
@@ -73,7 +92,7 @@ public class TriRpcClient : IDisposable
             }
             if (!root.TryGetProperty("result", out var result))
             {
-                throw new TriRpcException($"{method} returned no result (HTTP {(int)response.StatusCode})");
+                throw new TriRpcException($"{method} returned no result (HTTP {statusCode})");
             }
             return result.Clone();
         }

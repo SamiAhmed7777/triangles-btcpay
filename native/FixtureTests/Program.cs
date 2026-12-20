@@ -269,4 +269,8 @@ Test("Non-canonical or failed canonical checks never settle at zero confirmation
     Check(!SettlementDecision.CanSettle(SettlementState.CanonicalBlock, 3, -1));
 });
 
+Test("RPC timeout followed by successful retry in next poll", RpcTransportFixtures.TimeoutThenHealthy);
+Test("RPC transport unavailable followed by successful next poll", RpcTransportFixtures.UnavailableThenHealthy);
+Test("RPC caller cancellation propagates", RpcTransportFixtures.CallerCancellation);
+Test("RPC JSON error remains distinct from transport failure", RpcTransportFixtures.RpcError);
 Console.WriteLine($"Passed {passed} native synthetic fixture tests.");
