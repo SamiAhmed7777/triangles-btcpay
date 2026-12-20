@@ -19,8 +19,10 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir "$TRI_LAB_DIR/plugins" "$TRI_LAB_DIR/client"
-printf 'rpcuser=fixture\nrpcpassword=%s\n' "$TRI_LAB_RPC_PASSWORD" > "$TRI_LAB_DIR/triangles.conf"
-chmod 644 "$TRI_LAB_DIR/triangles.conf" # ephemeral fixture inside mode-700 parent
+# Match the daemon's non-root UID and private-config check.
+(umask 077; printf 'rpcuser=fixture\nrpcpassword=%s\n' "$TRI_LAB_RPC_PASSWORD" > "$TRI_LAB_DIR/triangles.conf")
+chmod 600 "$TRI_LAB_DIR/triangles.conf"
+sudo -n chown 10001:10001 "$TRI_LAB_DIR/triangles.conf"
 id=BTCPayServer.Plugins.Triangles
 package() {
     local build=$1 sha=$2
@@ -54,6 +56,14 @@ check_package() {
 }
 # Pull/build before entering the internal network. No containers use host networking.
 "${compose[@]}" build tri
+# Verify the actual read-only mount as the configured daemon user without displaying secrets.
+"${compose[@]}" run --rm --no-deps --entrypoint /bin/sh tri -ec '
+    config=/run/tri/triangles.conf
+    test "$(id -u)" = 10001
+    test -f "$config" && test -r "$config"
+    test "$(stat -c "%u:%g:%a" "$config")" = 10001:10001:600
+'
+echo 'PASS: daemon user can read the private disposable config mount.'
 "${compose[@]}" pull postgres btcpay client
 package 1 c723448b817648733c5fb1fa4e23fc756b331b232178ed11424021ea0a77abd9
 "${compose[@]}" up -d --wait --wait-timeout 240 tri postgres btcpay
