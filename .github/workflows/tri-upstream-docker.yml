@@ -38,3 +38,37 @@ jobs:
       - name: Environment persistence tests
         working-directory: upstream
         run: bash tests/environment-test.sh
+  generated-runtime:
+    needs: generator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          path: tri
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: btcpayserver/btcpayserver-docker
+          ref: cc4dc3f39b565c7b8857bfbc3969772c06637a46
+          persist-credentials: false
+          path: upstream
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: SamiAhmed7777/triangles-btcpay
+          ref: 51f20eb577918f905fa77f4f8aec3be89af36ea3
+          persist-credentials: false
+          path: lab
+      - name: Verify isolated runtime projection offline
+        run: python3 -m unittest discover -s tri/upstream-docker -p test_runtime_lab.py -v
+      - name: Apply exact upstream patch
+        working-directory: upstream
+        run: |
+          test "$(git rev-parse HEAD)" = cc4dc3f39b565c7b8857bfbc3969772c06637a46
+          git apply --check ../tri/upstream-docker/tri-generator.patch
+          git apply ../tri/upstream-docker/tri-generator.patch
+          git diff --check
+      - name: Verify lab revision and exercise generated configuration
+        run: |
+          test "$(git -C lab rev-parse HEAD)" = 51f20eb577918f905fa77f4f8aec3be89af36ea3
+          bash tri/upstream-docker/test-generated-runtime.sh upstream lab
