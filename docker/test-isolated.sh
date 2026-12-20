@@ -37,6 +37,25 @@ package() {
 cli() {
     "${compose[@]}" exec -T tri triangles-cli -datadir=/data -conf=/run/tri/triangles.conf -rpcport=19112 "$@"
 }
+validate_ledger_addresses() {
+    local addresses
+    addresses=$(sudo cat "$TRI_LAB_DIR/client/addresses.txt")
+    test -n "$addresses"
+    while IFS= read -r address; do
+        cli validateaddress "$address" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["isvalid"] and d["ismine"], d'
+    done <<< "$addresses"
+}
+assert_tri_stopped() {
+    local running
+    running=$("${compose[@]}" ps --status running -q tri)
+    test -z "$running"
+}
+btcpay_start_identity() {
+    local id
+    id=$("${compose[@]}" ps --status running -q btcpay)
+    test -n "$id" || return 1
+    docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$id"
+}
 isolation() {
     cli getblockchaininfo | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["connections"] == 0 and d["blocks"] == 0, d'
     test "$(cli getblockcount)" = 0
@@ -70,23 +89,30 @@ package 1 c723448b817648733c5fb1fa4e23fc756b331b232178ed11424021ea0a77abd9
 isolation
 check_package 0.2.1
 "${compose[@]}" run --rm --no-deps client create
-while IFS= read -r address; do
-    cli validateaddress "$address" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["isvalid"] and d["ismine"], d'
-done < <(sudo cat "$TRI_LAB_DIR/client/addresses.txt")
+validate_ledger_addresses
 "${compose[@]}" stop btcpay
 package 2 5ba9073710e17eae3d5ea9daa4aa9bbe7389b60175f17d7efcc004a8b8f293c6
 "${compose[@]}" up -d --wait --wait-timeout 240 btcpay
 check_package 0.2.2
 "${compose[@]}" run --rm --no-deps client verify
-"${compose[@]}" restart tri
-for i in {1..90}; do if cli getblockcount >/dev/null 2>&1; then break; fi; sleep 2; done
+validate_ledger_addresses
+btcpay_before=$(btcpay_start_identity)
+"${compose[@]}" stop tri
+assert_tri_stopped
+"${compose[@]}" run --rm --no-deps client outage
+assert_tri_stopped
+"${compose[@]}" up -d --no-deps --wait --wait-timeout 240 tri
 isolation
-while IFS= read -r address; do
-    cli validateaddress "$address" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["isvalid"] and d["ismine"], d'
-done < <(sudo cat "$TRI_LAB_DIR/client/addresses.txt")
+validate_ledger_addresses
+"${compose[@]}" run --rm --no-deps client verify
+validate_ledger_addresses
+btcpay_after=$(btcpay_start_identity)
+test "$btcpay_before" = "$btcpay_after"
+echo 'PASS: unpaid checkout survived confirmed daemon stop/recovery without restarting BTCPay.'
 "${compose[@]}" restart btcpay
 check_package 0.2.2
 "${compose[@]}" run --rm --no-deps client verify
+validate_ledger_addresses
 echo 'PASS: exact package upgrade and restart, real daemon wallet and checkout; no funded settlement tested.'
 
 # Run a separate clean 0.2.2 install after removing the upgrade lab's
@@ -101,7 +127,5 @@ package 2 5ba9073710e17eae3d5ea9daa4aa9bbe7389b60175f17d7efcc004a8b8f293c6
 isolation
 check_package 0.2.2
 "${compose[@]}" run --rm --no-deps client create
-while IFS= read -r address; do
-    cli validateaddress "$address" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["isvalid"] and d["ismine"], d'
-done < <(sudo cat "$TRI_LAB_DIR/client/addresses.txt")
+validate_ledger_addresses
 echo 'PASS: clean exact Builder 0.2.2 install and checkout against the isolated real daemon; no funded settlement tested.'
