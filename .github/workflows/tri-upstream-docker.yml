@@ -1,0 +1,40 @@
+name: TRI upstream Docker generator validation
+on:
+  pull_request:
+    paths:
+      - 'upstream-docker/**'
+      - '.github/workflows/tri-upstream-docker.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          path: tri
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: btcpayserver/btcpayserver-docker
+          ref: cc4dc3f39b565c7b8857bfbc3969772c06637a46
+          persist-credentials: false
+          path: upstream
+      - name: Apply exact upstream patch
+        working-directory: upstream
+        run: |
+          test "$(git rev-parse HEAD)" = cc4dc3f39b565c7b8857bfbc3969772c06637a46
+          git apply --check ../tri/upstream-docker/tri-generator.patch
+          git apply ../tri/upstream-docker/tri-generator.patch
+          git diff --check
+      - name: Actual generator and Compose regression tests
+        working-directory: upstream
+        run: |
+          dotnet --list-sdks
+          docker compose version
+          bash tests/docker-compose-generator-test.sh
+      - name: Environment persistence tests
+        working-directory: upstream
+        run: bash tests/environment-test.sh
