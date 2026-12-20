@@ -88,3 +88,20 @@ done < <(sudo cat "$TRI_LAB_DIR/client/addresses.txt")
 check_package 0.2.2
 "${compose[@]}" run --rm --no-deps client verify
 echo 'PASS: exact package upgrade and restart, real daemon wallet and checkout; no funded settlement tested.'
+
+# Run a separate clean 0.2.2 install after removing the upgrade lab's
+# containers and named volumes. Recreate all app/client bind-mount state.
+"${compose[@]}" down --volumes --remove-orphans
+sudo rm -rf -- "$TRI_LAB_DIR/plugins" "$TRI_LAB_DIR/client"
+mkdir "$TRI_LAB_DIR/plugins" "$TRI_LAB_DIR/client"
+project="tri-lab-fresh-$(openssl rand -hex 5)"
+compose=(docker compose -p "$project" -f compose.isolated.yml)
+package 2 5ba9073710e17eae3d5ea9daa4aa9bbe7389b60175f17d7efcc004a8b8f293c6
+"${compose[@]}" up -d --wait --wait-timeout 240 tri postgres btcpay
+isolation
+check_package 0.2.2
+"${compose[@]}" run --rm --no-deps client create
+while IFS= read -r address; do
+    cli validateaddress "$address" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["isvalid"] and d["ismine"], d'
+done < <(sudo cat "$TRI_LAB_DIR/client/addresses.txt")
+echo 'PASS: clean exact Builder 0.2.2 install and checkout against the isolated real daemon; no funded settlement tested.'
