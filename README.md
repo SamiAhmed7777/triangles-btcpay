@@ -1,6 +1,6 @@
 # Cryptographic Triangles for BTCPay Server
 
-**Development only. The plugin registers TRI as a chain payment method, allocates a unique address per invoice from a durable store-scoped pool, renders the checkout, and settles or retracts payments from canonical block evidence. Exact payment, partial payment, duplicate observation, BTCPay restart recovery and reorg retraction were verified on an isolated loopback chain — see [docs/E2E.md](docs/E2E.md). No release publication or production deployment.**
+**Published for isolated evaluation. The plugin registers TRI as a chain payment method, allocates a unique address per invoice from a durable store-scoped pool, renders the checkout, and settles or retracts payments from canonical block evidence. Exact payment, partial payment, duplicate observation, BTCPay restart recovery and reorg retraction were verified on an isolated loopback chain — see [docs/E2E.md](docs/E2E.md). Version 0.2.2 is published on GitHub; official plugin-directory listing and production readiness have not been established.**
 
 This independent project follows the [BTCPay altcoin development guide](https://docs.btcpayserver.org/Development/Altcoins/).
 BTCPay requires a plugin derived from BaseBTCPayServerPlugin plus separate
@@ -69,10 +69,7 @@ Tests use the [SDK Blockbook fixture generator](https://github.com/SamiAhmed7777
 
 ## Installation and configuration (isolated development use)
 
-The plugin is not published yet. Build a test candidate with
-`scripts/package-candidate.sh` (see [docs/PACKAGE-CANDIDATE.md](docs/PACKAGE-CANDIDATE.md))
-or use the seven-day CI artifact from a successful **TRI BTCPay package candidate**
-run.
+Download the original Plugin Builder build 2 archive and `SHA256SUMS` from the [v0.2.2 GitHub release](https://github.com/SamiAhmed7777/triangles-btcpay/releases/tag/v0.2.2). The release identifies its exact source commit and package digest. [Installation and upgrade smoke tests](https://github.com/SamiAhmed7777/triangles-btcpay/actions/runs/50486854753) passed on BTCPay Server 2.5.0 with simulated RPC; this is not a production-readiness claim or proof of directory listing. For development changes, build a test candidate with `scripts/package-candidate.sh` (see [docs/PACKAGE-CANDIDATE.md](docs/PACKAGE-CANDIDATE.md)) or use the short-lived CI artifact.
 
 1. On a disposable BTCPay Server 2.5.0 instance, open **Manage Plugins → Upload
    Plugin**, upload the inner `.btcpay` archive, and restart BTCPay Server.
@@ -113,13 +110,10 @@ See [docs/E2E.md](docs/E2E.md) for the isolated lab and
   Do not rely on getreceivedbyaddress minconf to settle payments.
 
 Next milestones:
-1. Keep release publication, production deployment and live-value merchant
-   pilots out of scope until an independent security review and operator
-   approval. The isolated test stack is not a production gateway.
+1. Keep production deployment and live-value merchant pilots out of scope until an independent security review and operator approval. The isolated test stack is not a production gateway.
 2. Package the verified isolated daemon + BTCPay development stack as a
    documented local Compose setup without changing consensus rules.
 3. Extend the isolated harness to additional merchant-facing flows (refund and
    multi-invoice store operations) before any hosted use.
 4. Re-run the full plugin and disposable-node tests on release candidates,
-   including restart/reconciliation and reorg checks. No release publication or
-   deployment in this milestone.
+   including restart/reconciliation and reorg checks. Verify the exact released archive before any further release or deployment.
