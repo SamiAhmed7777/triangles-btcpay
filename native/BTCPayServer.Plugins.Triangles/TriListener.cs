@@ -302,9 +302,9 @@ public class TriListener : BackgroundService
                 {
                     continue;
                 }
-                if (prior.Status != PaymentStatus.Unaccounted)
+                if (prior.Status != PaymentStatus.Invalid)
                 {
-                    prior.Status = PaymentStatus.Unaccounted;
+                    prior.Status = PaymentStatus.Invalid;
                     updated.Add(prior);
                 }
             }
