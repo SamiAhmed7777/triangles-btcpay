@@ -1,19 +1,58 @@
 """Greenfield assertions inside the isolated BTCPay client container."""
 import json
+import os
 import sys
 import time
+import urllib.request
 from decimal import Decimal
 from pathlib import Path
 
 import acceptance
 
 STATE = Path("/state/funded.json")
+KEY = Path("/state/funded-api-key")
 PRICE = Decimal("1")
 
 
 def require(condition, message):
     if not condition:
         raise AssertionError(message)
+
+
+def make_key_api(key):
+    # The host grants Basic authentication only during the initial five-minute
+    # account bootstrap. Never enable persistent Basic auth or suppress HTTP
+    # authentication failures to keep a long-running test alive.
+    require(isinstance(key, str) and bool(key.strip()), "missing disposable API key")
+
+    def api(path, body=None, method=None):
+        headers = {"Content-Type": "application/json", "Authorization": "token " + key}
+        request = urllib.request.Request("http://btcpay:8080/api/v1/" + path,
+            None if body is None else json.dumps(body).encode(), headers, method=method)
+        with urllib.request.urlopen(request, timeout=15) as response:
+            return json.loads(response.read() or b"null", parse_float=Decimal)
+    return api
+
+
+def provision_key(saved):
+    require(not KEY.exists() and not STATE.exists(), "funded fixture already initialized")
+    stores = saved["stores"]
+    require(len(stores) == 2 and len(set(stores)) == 2, "expected two fixture stores")
+    permissions = [policy + ":" + store for store in stores for policy in
+                   ("btcpay.store.canviewinvoices", "btcpay.store.cancreateinvoice")]
+    # Bootstrap exactly once using the new disposable account, not a live user.
+    result = acceptance.make_api(saved["password"])("api-keys", {
+        "label": "Disposable TRI funded acceptance",
+        "permissions": permissions,
+        "expiresAt": int(time.time()) + 7200
+    })
+    key = result["apiKey"]
+    require(isinstance(key, str) and bool(key.strip()), "host did not issue API key")
+    require(set(result["permissions"]) == set(permissions), "fixture API key permission mismatch")
+    fd = os.open(KEY, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as file:
+        file.write(key)
+    return make_key_api(key)
 
 
 def methods(api, path):
@@ -72,22 +111,28 @@ def check(api, invoice, expected_units, expected_ids, mode):
 def main():
     mode = sys.argv[1]
     saved = json.loads(Path("/state/state.json").read_text())
-    api = acceptance.make_api(saved["password"])
     acceptance.poll()
     if mode == "setup":
-        setup(api, saved)
+        setup(provision_key(saved), saved)
         return
+    api = make_key_api(KEY.read_text())
     _, label, amount, txids = sys.argv[1:]
     invoice = json.loads(STATE.read_text())[label]
     expected_ids = set(txids.split(",")) if txids else set()
     deadline = time.monotonic() + 150
     # Repeated observations for outage/duplicate resilience are intentionally
     # not retried: after the first successful state, a regression must fail.
+    last_failure = None
     while True:
         try:
             status = check(api, invoice, int(amount), expected_ids, mode)
             break
-        except AssertionError:
+        except AssertionError as error:
+            # Preserve the first state mismatch (and subsequent changes) in the
+            # logs rather than losing the cause to a later infrastructure error.
+            if str(error) != last_failure:
+                last_failure = str(error)
+                print(f"WAIT: {label} {mode}: {last_failure}", flush=True)
             if time.monotonic() >= deadline:
                 raise
             time.sleep(3)
