@@ -1,0 +1,53 @@
+# Override for the dedicated, disposable *testnet* workflow only.
+# No public image, host port, external peers, or reused volume.
+services:
+  tri:
+    image: tri-daemon-funded:${TRI_HARNESS_REF:?pin isolated daemon source}
+    build:
+      context: .
+      dockerfile: Dockerfile.funded
+      args:
+        TRI_HARNESS_REF: "${TRI_HARNESS_REF:?pin isolated daemon source}"
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        marker=/data/.tri-isolated-testnet
+        if [ ! -f "$$marker" ]; then
+          test -z "$$(ls -A /data)"
+          umask 077
+          printf 'TRI_ISOLATED_TESTNET_V1\n' > "$$marker"
+        fi
+        test "$$(cat "$$marker")" = TRI_ISOLATED_TESTNET_V1
+        exec trianglesd -datadir=/data -daemon=0 -printtoconsole "$$@"
+      - funded-lab
+    command:
+      - -conf=/run/tri/triangles.conf
+      - -server=1
+      - -testnet=1
+      - -isolatedtestnet=1
+      - -rpcbind=*
+      - -rpcallowip=172.31.91.3
+      - -rpcport=19112
+      - -notor=1
+      - -recovery-mode=1
+      - -i2p=0
+      - -listen=0
+      - -upnp=0
+      - -nobootstrap=1
+      - -snapshot=0
+      - -staking=0
+      - -keypool=50
+      - -addressindex=1
+      - -txindex=1
+      - -noseedurl=1
+      - -onionseed=0
+      - -dnsseed=0
+    healthcheck:
+      test: ["CMD", "triangles-cli", "-datadir=/data", "-conf=/run/tri/triangles.conf", "-testnet=1", "-rpcport=19112", "testnetstatus"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+  client:
+    volumes:
+      - "./funded_acceptance.py:/funded_acceptance.py:ro"
