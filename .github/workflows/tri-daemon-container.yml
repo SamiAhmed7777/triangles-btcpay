@@ -16,3 +16,15 @@ jobs:
         run: python3 -m unittest discover -s docker -p test_acceptance.py -v
       - name: Build pinned daemon and test exact official packages
         run: bash docker/test-isolated.sh
+  funded-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Verify fixture wire invariants
+        run: python3 -m unittest discover -s docker/testnet -p test_chain_fixture.py -v
+      - name: Fund, settle, reorganize and recover on disposable native TRI with current Builder-worker candidate
+        run: bash docker/testnet/test-funded.sh

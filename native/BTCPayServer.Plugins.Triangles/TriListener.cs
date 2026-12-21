@@ -196,6 +196,7 @@ public class TriListener : BackgroundService
         var seen = new HashSet<string>();
         var updated = new List<PaymentEntity>();
         var scanHealthy = true;
+        var retracted = false;
 
         if (txids.ValueKind == JsonValueKind.Array)
         {
@@ -306,6 +307,7 @@ public class TriListener : BackgroundService
                 {
                     prior.Status = PaymentStatus.Unaccounted;
                     updated.Add(prior);
+                    retracted = true;
                 }
             }
         }
@@ -313,6 +315,14 @@ public class TriListener : BackgroundService
         if (updated.Count > 0)
         {
             await _paymentService.UpdatePayments(updated);
+            if (retracted)
+            {
+                var stillPaid = existing.Values.Any(p => p.Status is PaymentStatus.Settled or PaymentStatus.Processing);
+                var currentState = invoice.GetInvoiceState();
+                await _invoiceRepository.UpdateInvoiceStatus(invoice.Id,
+                    new InvoiceState(stillPaid ? InvoiceStatus.Processing : InvoiceStatus.New,
+                                     currentState.ExceptionStatus));
+            }
             _eventAggregator.Publish(new InvoiceNeedUpdateEvent(invoice.Id));
         }
     }

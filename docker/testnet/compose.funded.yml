@@ -1,0 +1,10 @@
+services:
+  funded:
+    image: python:3.12-alpine
+    profiles: [test]
+    networks: [lab]
+    volumes:
+      - "./acceptance.py:/acceptance.py:ro"
+      - "./testnet/funded_client.py:/funded_client.py:ro"
+      - "${TRI_LAB_DIR}/client:/state"
+    entrypoint: ["python","-u","/funded_client.py"]

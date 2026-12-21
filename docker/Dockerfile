@@ -9,9 +9,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libminiupnpc-dev python3 curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 RUN git init && git remote add origin https://github.com/SamiAhmed7777/triangles_v5.git && \
-    git fetch --depth=1 origin dd4e10fc6dd3c60dd7f25d9ca3b0ef451b4b078c && \
+    git fetch --depth=1 origin 10019f398471e83dd85220f8cc51983eedb91e70 && \
     git checkout --detach FETCH_HEAD && \
-    test "$(git rev-parse HEAD)" = dd4e10fc6dd3c60dd7f25d9ca3b0ef451b4b078c && \
+    test "$(git rev-parse HEAD)" = 10019f398471e83dd85220f8cc51983eedb91e70 && \
     git submodule update --init --recursive && \
     test "$(grep -Fc 'READWRITE(this->nType)' src/addressindex.h)" = 3
 RUN JOBS="$BUILD_JOBS" bash scripts/ci/build-rocksdb.sh
@@ -33,7 +33,7 @@ RUN mkdir -p /out/bin /out/lib /out/licenses && \
     done
 FROM ubuntu:22.04
 LABEL org.opencontainers.image.source="https://github.com/SamiAhmed7777/triangles_v5" \
-      org.opencontainers.image.revision="dd4e10fc6dd3c60dd7f25d9ca3b0ef451b4b078c" \
+      org.opencontainers.image.revision="10019f398471e83dd85220f8cc51983eedb91e70" \
       org.opencontainers.image.description="Cryptographic Triangles daemon candidate for isolated BTCPay evaluation"
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && \
     rm -rf /var/lib/apt/lists/* && groupadd -g 10001 triangles && \
