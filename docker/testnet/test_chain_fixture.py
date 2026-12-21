@@ -1,7 +1,10 @@
+import json
+import os
 import struct
 import time
 import unittest
 from unittest.mock import patch
+from run_funded import Lab, rpc_payload
 
 from chain_fixture import (Block, FixtureMiner, GENESIS, GENESIS_MERKLE, GENESIS_TIME,
                            BITS, MAGIC, Tip, compact, coinbase, genesis_header, header,
@@ -102,6 +105,42 @@ class WireFixtureTests(unittest.TestCase):
                                   (Tip(0, GENESIS, GENESIS_TIME), int(time.time())+601)):
                 with self.subTest(parent=parent.height, stamp=stamp), self.assertRaises(AssertionError):
                     miner.mine(parent, script, stamp, 1)
+
+
+class TypedRpcTests(unittest.TestCase):
+    def test_scientific_notation_like_transaction_hash_retains_string_type(self):
+        txid = "6e351c25f9a49c1b85c29c0678cf7597959ab0c9e4ecf9c89bae4e83dca62dd2"
+        request = json.loads(rpc_payload("getrawtransaction", [txid, 0], "test-only"))
+        self.assertEqual(request["params"], [txid, 0])
+
+    def test_numeric_and_object_values_retain_types(self):
+        for method, params in [("sendtoaddress", ["fixture", 0.4]),
+                               ("getaddresstxids", [{"addresses": ["fixture"]}])]:
+            self.assertEqual(json.loads(rpc_payload(method, params, "test-only"))["params"], params)
+
+    def test_rpc_refuses_noninternal_or_wrong_network(self):
+        lab = Lab.__new__(Lab)
+        lab.project = "tri-funded-0123456789"
+        with patch("run_funded.run", return_value="false"):
+            with self.assertRaisesRegex(AssertionError, "not internal"):
+                lab.rpc("getblockcount")
+        with patch("run_funded.run", side_effect=["true", "wrong_network"]):
+            with patch.object(lab, "command", return_value="a" * 64):
+                with self.assertRaisesRegex(AssertionError, "not exclusively"):
+                    lab.rpc("getblockcount")
+
+    def test_rpc_sends_typed_request_via_private_stdin(self):
+        lab = Lab.__new__(Lab)
+        lab.project = "tri-funded-0123456789"
+        with patch.dict(os.environ, {"TRI_LAB_RPC_PASSWORD": "disposable-secret"}):
+            with patch("run_funded.run", side_effect=["true", lab.project + "_lab",
+                       '{"id":"tri-funded","error":null,"result":"ok"}']) as mocked:
+                with patch.object(lab, "command", return_value="a" * 64):
+                    self.assertEqual(lab.rpc("getrawtransaction", "6e351" + "a" * 59, 0), "ok")
+                args, kwargs = mocked.call_args
+                self.assertIn("container:" + "a" * 64, args[0])
+                self.assertNotIn("disposable-secret", " ".join(args[0]))
+                self.assertEqual(json.loads(kwargs["data"])["params"], ["6e351" + "a" * 59, 0])
 
 
 if __name__ == "__main__":

@@ -22,6 +22,29 @@ def run(args, *, data=None, timeout=360):
     return result.stdout.decode().strip()
 
 
+# Use an explicit JSON-RPC request, never the standalone CLI's heuristic
+# argument parser (a valid txid starting "6e351..." can overflow as a number).
+# The helper shares only the disposable daemon's verified internal namespace.
+RPC_HELPER = r"""
+import base64, json, sys, urllib.request
+request = json.load(sys.stdin)
+password = request.pop("password")
+auth = base64.b64encode(("fixture:" + password).encode()).decode()
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+rpc = urllib.request.Request("http://127.0.0.1:19112/",
+    json.dumps(request).encode(),
+    {"Authorization": "Basic " + auth, "Content-Type": "application/json"})
+with opener.open(rpc, timeout=90) as response:
+    sys.stdout.write(response.read().decode())
+"""
+
+
+def rpc_payload(method, params, password):
+    return json.dumps({"jsonrpc": "1.0", "id": "tri-funded",
+                       "method": method, "params": list(params),
+                       "password": password}, allow_nan=False).encode()
+
+
 class Lab:
     def __init__(self, project, directory, binary):
         ensure(re.fullmatch(r"tri-funded-[0-9a-f]{10}", project), "refusing a non-fixture Compose project")
@@ -40,13 +63,25 @@ class Lab:
     def command(self, *args, data=None, timeout=360):
         return run([*self.compose, *args], data=data, timeout=timeout)
 
-    def rpc(self, *args):
-        raw = self.command("exec", "-T", "tri", "triangles-cli", "-datadir=/data",
-                           "-conf=/run/tri/triangles.conf", "-rpcport=19112", *args)
-        try:
-            return json.loads(raw, parse_float=Decimal)
-        except json.JSONDecodeError:
-            return raw
+    def rpc(self, method, *params):
+        ensure(run(["docker", "network", "inspect", self.project + "_lab",
+                    "--format", "{{.Internal}}"]) == "true", "fixture network not internal")
+        container = self.command("ps", "--status", "running", "-q", "tri")
+        ensure(re.fullmatch(r"[0-9a-f]{64}", container), "expected one running fixture daemon")
+        ensure(run(["docker", "inspect", "--format",
+                    '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}',
+                    container]) == self.project + "_lab", "daemon not exclusively on the fixture network")
+        # The image was already pulled by test-funded.sh. No external networking
+        # or daemon credentials on argv; helper is disposable and unprivileged.
+        raw = run(["docker", "run", "--rm", "--pull", "never", "-i",
+                   "--network", "container:" + container, "--cap-drop", "ALL",
+                   "--security-opt", "no-new-privileges:true", "--user", "65534:65534",
+                   "--entrypoint", "python", "python:3.12-alpine", "-c", RPC_HELPER],
+                  data=rpc_payload(method, params, os.environ["TRI_LAB_RPC_PASSWORD"]), timeout=120)
+        reply = json.loads(raw, parse_float=Decimal)
+        ensure(reply["id"] == "tri-funded" and reply["error"] is None,
+               "fixture RPC failed: " + method)
+        return reply["result"]
 
     def isolation(self, expected_height=None):
         ensure(run(["docker", "network", "inspect", self.project + "_lab",
@@ -54,7 +89,7 @@ class Lab:
         info = self.rpc("getblockchaininfo")
         ensure(info["chain"] == "main" and info["connections"] == 0 and self.rpc("getpeerinfo") == [],
                "unexpected chain selection or public peers")
-        ensure(self.rpc("getblockhash", "0") == GENESIS, "fixture genesis mismatch")
+        ensure(self.rpc("getblockhash", 0) == GENESIS, "fixture genesis mismatch")
         ensure(0 <= info["blocks"] <= 64, "fixture height bound")
         if expected_height is not None:
             ensure(info["blocks"] == expected_height, f"fixture height {info['blocks']} != {expected_height}")
@@ -66,7 +101,7 @@ class Lab:
 
     def confirm_tip(self, tip):
         info = self.isolation(expected_height=tip.height)
-        ensure(self.rpc("getblockhash", str(tip.height)) == tip.hash and info["bestblockhash"] == tip.hash,
+        ensure(self.rpc("getblockhash", tip.height) == tip.hash and info["bestblockhash"] == tip.hash,
                "native node did not select expected canonical tip")
         self.tip = tip
 
@@ -115,21 +150,21 @@ class Lab:
         self.confirm_tip(self.tip)
         self.owned(address)
         ensure(0 < units <= 1_000_000, "only small fixture payments allowed")
-        txid = self.rpc("sendtoaddress", address, str(Decimal(units) / 1_000_000))
+        txid = self.rpc("sendtoaddress", address, units / 1_000_000)
         ensure(isinstance(txid, str) and re.fullmatch(r"[0-9a-f]{64}", txid), "unexpected signed tx id")
-        raw = bytes.fromhex(self.rpc("getrawtransaction", txid, "0"))
+        raw = bytes.fromhex(self.rpc("getrawtransaction", txid, 0))
         ensure(sha256d(raw)[::-1].hex() == txid, "native signed transaction hash mismatch")
         return txid, raw
 
     def included(self, address, txid, block):
-        ensure(txid in self.rpc("getaddresstxids", json.dumps({"addresses": [address]})),
+        ensure(txid in self.rpc("getaddresstxids", {"addresses": [address]}),
                "native address index missing canonical payment")
-        tx = self.rpc("getrawtransaction", txid, "1")
+        tx = self.rpc("getrawtransaction", txid, 1)
         ensure(tx["blockhash"] == block.tip.hash and tx["confirmations"] >= 1,
                "payment not in the expected confirmed block")
 
     def assert_absent(self, address, txid):
-        ensure(txid not in self.rpc("getaddresstxids", json.dumps({"addresses": [address]})),
+        ensure(txid not in self.rpc("getaddresstxids", {"addresses": [address]}),
                "orphan txid remains in canonical address index")
 
 
@@ -168,7 +203,7 @@ def main():
     # or invalidateblock shortcut) excludes the exact invoice transaction.
     alternate = lab.mine_batch(fork_point, 2, 3)
     lab.import_blocks(alternate)
-    ensure(lab.rpc("getblockhash", str(payment_block[0].tip.height)) == alternate[0].tip.hash,
+    ensure(lab.rpc("getblockhash", payment_block[0].tip.height) == alternate[0].tip.hash,
            "native fork did not replace confirmed payment block")
     lab.assert_absent(exact, txid)
     lab.client("retracted", "exact", "0", txid)
