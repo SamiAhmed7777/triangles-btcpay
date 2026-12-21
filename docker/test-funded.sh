@@ -2,6 +2,8 @@
 # Separate funded testnet-only run. No mainnet parameters or existing wallets.
 set -Eeuo pipefail
 shopt -s inherit_errexit
+# Preserve failure status; identify silent shell assertion failures without logging credentials.
+trap 'rc=$?; printf "Funded acceptance failed at line %s (%s), status %s\n" "$LINENO" "${FUNCNAME[0]:-main}" "$rc" >&2' ERR
 cd "$(dirname "$0")"
 : "${TRI_HARNESS_REF:?pin the reviewed isolated testnet source commit}"
 [[ "$TRI_HARNESS_REF" =~ ^[0-9a-f]{40}$ ]]
@@ -102,6 +104,7 @@ mine 20
 cli getbalance | python3 -c 'import sys; from decimal import Decimal; assert Decimal(sys.stdin.read()) >= 5, "Insufficient mature disposable funds"'
 
 # Exact, partial, duplicate observations and post-restart retention.
+echo 'Checking exact payment broadcast and mempool inclusion.'
 exact=$(send exact 1)
 cli getrawmempool | python3 -c 'import json,sys; assert sys.argv[1] in json.load(sys.stdin)' "$exact"
 client pending exact "$exact"
