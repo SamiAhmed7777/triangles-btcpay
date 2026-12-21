@@ -1,7 +1,7 @@
 # Disposable acceptance only. No host port mappings and no external network.
 services:
   tri:
-    image: tri-daemon-candidate:dd4e10f
+    image: tri-daemon-candidate:10019f3
     build:
       context: .
       dockerfile: Dockerfile

@@ -196,15 +196,20 @@ public class TriListener : BackgroundService
         var seen = new HashSet<string>();
         var updated = new List<PaymentEntity>();
         var scanHealthy = true;
-        var retracted = false;
 
+        // A malformed response is not an empty canonical address index.
+        if (txids.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
         if (txids.ValueKind == JsonValueKind.Array)
         {
             foreach (var txe in txids.EnumerateArray())
             {
-                var txid = txe.GetString();
+                var txid = txe.ValueKind == JsonValueKind.String ? txe.GetString() : null;
                 if (string.IsNullOrEmpty(txid))
                 {
+                    scanHealthy = false;
                     continue;
                 }
                 JsonElement tx;
@@ -222,10 +227,12 @@ public class TriListener : BackgroundService
                 if (!blockOk)
                 {
                     scanHealthy = false;
+                    continue; // Unavailable evidence must not downgrade a prior payment.
                 }
 
                 if (!tx.TryGetProperty("vout", out var vouts) || vouts.ValueKind != JsonValueKind.Array)
                 {
+                    scanHealthy = false;
                     continue;
                 }
                 foreach (var vout in vouts.EnumerateArray())
@@ -253,9 +260,11 @@ public class TriListener : BackgroundService
                         AmountUnits = units,
                         InvoiceSettledConfirmationThreshold = promptDetails.InvoiceSettledConfirmationThreshold
                     };
-                    var status = SettlementDecision.CanSettle(state, confirmations, required)
-                        ? PaymentStatus.Settled
-                        : PaymentStatus.Processing;
+                    var status = state == SettlementState.NonCanonicalBlock
+                        ? PaymentStatus.Unaccounted
+                        : SettlementDecision.CanSettle(state, confirmations, required)
+                            ? PaymentStatus.Settled
+                            : PaymentStatus.Processing;
 
                     if (existing.TryGetValue(id, out var prior))
                     {
@@ -307,7 +316,6 @@ public class TriListener : BackgroundService
                 {
                     prior.Status = PaymentStatus.Unaccounted;
                     updated.Add(prior);
-                    retracted = true;
                 }
             }
         }
@@ -315,14 +323,39 @@ public class TriListener : BackgroundService
         if (updated.Count > 0)
         {
             await _paymentService.UpdatePayments(updated);
-            if (retracted)
+        }
+
+        // The host's watcher does not reopen Settled invoices. Re-read persisted
+        // accounting (including other payment methods) before reopening a naturally
+        // settled invoice whose TRI evidence is no longer sufficiently confirmed.
+        // Retry this reconciliation even when the invalidated row was already saved
+        // by a previous poll before an interrupted invoice-status update.
+        var reopened = false;
+        if (scanHealthy && existing.Values.Any(p => p.Status != PaymentStatus.Settled))
+        {
+            var current = await _invoiceRepository.GetInvoice(invoice.Id, true);
+            if (current is { Status: InvoiceStatus.Settled } &&
+                current.ExceptionStatus != InvoiceExceptionStatus.Marked)
             {
-                var stillPaid = existing.Values.Any(p => p.Status is PaymentStatus.Settled or PaymentStatus.Processing);
-                var currentState = invoice.GetInvoiceState();
-                await _invoiceRepository.UpdateInvoiceStatus(invoice.Id,
-                    new InvoiceState(stillPaid ? InvoiceStatus.Processing : InvoiceStatus.New,
-                                     currentState.ExceptionStatus));
+                // Match BTCPay InvoiceWatcher's actual confirmation accounting,
+                // rather than treating any surviving payment row as sufficient.
+                var unconfirmedPaid = current.GetPayments(false)
+                    .Where(p => p.Status == PaymentStatus.Processing)
+                    .Sum(p => p.InvoicePaidAmount.Net);
+                if (current.MinimumNetDue + unconfirmedPaid > 0.0m)
+                {
+                    // Return to Processing and let the host handle underpayment,
+                    // expiry and reconfirmation. Do not override manually marked,
+                    // Invalid, Expired, or otherwise unrelated invoices.
+                    current.Status = InvoiceStatus.Processing;
+                    await _invoiceRepository.UpdateInvoiceStatus(current.Id, current.GetInvoiceState());
+                    _eventAggregator.Publish(new InvoiceDataChangedEvent(current));
+                    reopened = true;
+                }
             }
+        }
+        if (updated.Count > 0 || reopened)
+        {
             _eventAggregator.Publish(new InvoiceNeedUpdateEvent(invoice.Id));
         }
     }
