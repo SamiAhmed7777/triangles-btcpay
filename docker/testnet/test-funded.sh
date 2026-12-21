@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-if (( $# > 1 )) || [[ ${1:-} != "" && ${1:-} != "--published-0.2.2" ]]; then
-    echo "Usage: $0 [--published-0.2.2]" >&2
-    exit 2
-fi
 mode=${1:-candidate}
+expected_version=0.2.2
+case "$mode" in
+    candidate|--published-0.2.2) (( $# <= 1 )) || exit 2 ;;
+    --published)
+        (( $# == 4 )) || { echo "Usage: $0 --published BUILD VERSION ARCHIVE_SHA256" >&2; exit 2; }
+        expected_version=$3
+        ;;
+    *) echo "Usage: $0 [--published-0.2.2 | --published BUILD VERSION ARCHIVE_SHA256]" >&2; exit 2 ;;
+esac
 cd "$(dirname "$0")/.."
 export TRI_LAB_DIR
 TRI_LAB_DIR=$(mktemp -d)
@@ -34,7 +39,7 @@ sudo -n chown 10001:10001 "$TRI_LAB_DIR/triangles.conf"
 docker build --target build -t "$builder" .
 docker run --rm --network none --user "$(id -u):$(id -g)" --entrypoint /bin/sh \
     -v "$PWD/testnet:/fixture:ro" -v "$TRI_LAB_DIR/miner:/fixture-output" "$builder" -ec '
-    test "$(git -c safe.directory=/src -C /src rev-parse HEAD)" = 10019f398471e83dd85220f8cc51983eedb91e70
+    test "$(git -c safe.directory=/src -C /src rev-parse HEAD)" = dd4e10fc6dd3c60dd7f25d9ca3b0ef451b4b078c
     archive=$(find /src/build -name libhash9_crypto.a -type f)
     test -f "$archive"
     cc -O2 -std=c11 -Wall -Wextra -Werror -I /src/src /fixture/hash9-fixture.c \
@@ -51,6 +56,9 @@ if [[ "$mode" = "--published-0.2.2" ]]; then
     curl -fsSL --retry 3 -o "$TRI_LAB_DIR/$id.btcpay" "https://btcpaypluginbuilder.blob.core.windows.net/artifacts/cryptographic-triangles/2/$id.btcpay"
     printf '%s  %s\n' "$published_sha" "$TRI_LAB_DIR/$id.btcpay" | sha256sum -c -
     echo "Funded acceptance target: exact published Builder 0.2.2"
+elif [[ "$mode" = "--published" ]]; then
+    bash download-reviewed-builder-package.sh "$2" "$3" "$4" "$TRI_LAB_DIR/$id.btcpay"
+    echo "Funded acceptance target: exact reviewed published Builder $expected_version build $2 SHA256 $4"
 else
     # Exercise the actual committed fix with the pinned Builder worker and
     # verifier, rather than continuing to run the old published binary.
@@ -72,11 +80,11 @@ printf 'install:%s\n' "$id" | sudo tee "$TRI_LAB_DIR/plugins/commands" >/dev/nul
 "${compose[@]}" config --format json | jq -e 'all(.networks[]; .internal and (.external // false | not)) and all(.services[]; (.ports // [] | length) == 0 and (.network_mode // "") == "" and (.privileged // false | not))' >/dev/null
 "${compose[@]}" up -d --wait --wait-timeout 240 tri postgres btcpay
 for i in {1..90}; do
-    if "${compose[@]}" logs --no-color btcpay 2>&1 | grep -F "Running plugin $id - 0.2.2" >/dev/null && \
+    if "${compose[@]}" logs --no-color btcpay 2>&1 | grep -E "Running plugin BTCPayServer[.]Plugins[.]Triangles - ${expected_version//./[.]}([[:space:]]|$)" >/dev/null && \
         "${compose[@]}" exec -T btcpay test -s "/plugins/$id/$id.dll"; then break; fi
     sleep 2
 done
-"${compose[@]}" logs --no-color btcpay | grep -F "Running plugin $id - 0.2.2"
+"${compose[@]}" logs --no-color btcpay | grep -E "Running plugin BTCPayServer[.]Plugins[.]Triangles - ${expected_version//./[.]}([[:space:]]|$)"
 "${compose[@]}" exec -T btcpay cat "/plugins/$id/$id.dll" > "$TRI_LAB_DIR/installed.dll"
 cmp "$TRI_LAB_DIR/expected.dll" "$TRI_LAB_DIR/installed.dll"
 printf 'Verified loaded plugin DLL SHA256: %s\n' "$(sha256sum "$TRI_LAB_DIR/installed.dll" | cut -d ' ' -f1)"

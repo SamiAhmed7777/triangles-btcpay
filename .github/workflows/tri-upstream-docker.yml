@@ -3,8 +3,22 @@ on:
   pull_request:
     paths:
       - 'upstream-docker/**'
+      - 'docker/**'
       - '.github/workflows/tri-upstream-docker.yml'
   workflow_dispatch:
+    inputs:
+      registry_image:
+        description: 'Reviewed GHCR image @sha256 digest (optional; no push)'
+        type: string
+      builder_build:
+        description: 'Reviewed newer official Builder build number'
+        type: string
+      builder_version:
+        description: 'Reviewed newer plugin version'
+        type: string
+      builder_sha256:
+        description: 'Exact published archive SHA256'
+        type: string
 permissions:
   contents: read
 jobs:
@@ -53,12 +67,6 @@ jobs:
           ref: cc4dc3f39b565c7b8857bfbc3969772c06637a46
           persist-credentials: false
           path: upstream
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
-          repository: SamiAhmed7777/triangles-btcpay
-          ref: 51f20eb577918f905fa77f4f8aec3be89af36ea3
-          persist-credentials: false
-          path: lab
       - name: Verify isolated runtime projection offline
         run: python3 -m unittest discover -s tri/upstream-docker -p test_runtime_lab.py -v
       - name: Apply exact upstream patch
@@ -68,7 +76,12 @@ jobs:
           git apply --check ../tri/upstream-docker/tri-generator.patch
           git apply ../tri/upstream-docker/tri-generator.patch
           git diff --check
-      - name: Verify lab revision and exercise generated configuration
+      - name: Exercise generated configuration against exact checked-out lab
+        env:
+          TRI_REVIEWED_REGISTRY_IMAGE: ${{ inputs.registry_image }}
+          BUILDER_BUILD: ${{ inputs.builder_build }}
+          BUILDER_VERSION: ${{ inputs.builder_version }}
+          BUILDER_SHA256: ${{ inputs.builder_sha256 }}
         run: |
-          test "$(git -C lab rev-parse HEAD)" = 51f20eb577918f905fa77f4f8aec3be89af36ea3
-          bash tri/upstream-docker/test-generated-runtime.sh upstream lab
+          git -C tri rev-parse HEAD
+          bash tri/upstream-docker/test-generated-runtime.sh upstream tri

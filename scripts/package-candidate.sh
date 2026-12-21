@@ -22,7 +22,7 @@ fi
 
 host=".upstream/btcpayserver"
 btcpay="95bc38a49989f27b350713f3b170a581c71c7285"
-daemon="10019f398471e83dd85220f8cc51983eedb91e70"
+daemon="dd4e10fc6dd3c60dd7f25d9ca3b0ef451b4b078c"
 [[ "$(git -C "$host" rev-parse HEAD)" == "$btcpay" ]]
 [[ -z "$(git status --porcelain --untracked-files=no)" ]] || {
     echo "Build from a clean committed TRI plugin checkout so candidate provenance is accurate." >&2

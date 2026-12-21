@@ -9,3 +9,7 @@ The runtime builds the candidate without publishing it, runs the emitted BTCPay 
 Local checks: Python projection tests, Python syntax, shell syntax and workflow YAML. The real generated-stack job requires hosted Docker and .NET; no real runtime result until its logs pass.
 
 Remaining separate gates: test with a published immutable image reference, dependency provenance/third-party review, the funded isolated payment lifecycle/retraction test, production host operator acceptance and actual upstream submission. This does not prove settlement or real-network suitability. See #14.
+
+## Immutable registry gate (not yet executed)
+
+The default remains a local source-built regression using released 0.2.2 only for unpaid checkout. On a reviewed release, dispatch the generator workflow with `registry_image` set to `ghcr.io/samiahmed7777/triangles-btcpay/trianglesd@sha256:<reviewed digest>` and the new official Builder build number, version and archive SHA256. This proposed registry path is a test input constraint, not evidence a package exists or is public. The runtime must keep that exact emitted digest (no local rebuild or tag substitution), verify the pulled RepoDigest and actual running image ID, and use the verified newer package. The funded daemon workflow separately accepts those same Builder fields; it must pass all original native funded/reorg checks. Neither workflow publishes anything.
