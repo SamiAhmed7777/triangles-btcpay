@@ -1,0 +1,20 @@
+name: TRI funded testnet acceptance (test-only)
+"on":
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  funded-testnet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      TRI_HARNESS_REF: "d47cc812630c92d60284f66764fd6640ea1cabe0"
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Validate assertions offline
+        run: python3 -m unittest discover -s docker -p 'test*acceptance.py' -v
+      - name: Run real testnet with exact Builder archive
+        run: bash docker/test-funded.sh
