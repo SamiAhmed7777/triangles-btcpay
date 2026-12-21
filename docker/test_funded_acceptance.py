@@ -1,6 +1,8 @@
 """Offline tests for funded assertions only; never proof of wallet/payment execution."""
 import copy
 import hashlib
+import io
+import urllib.error
 import unittest
 from decimal import Decimal
 
@@ -37,6 +39,42 @@ class Tests(unittest.TestCase):
         if path == self.invoice["path"]:
             return self.info
         raise AssertionError(path)
+
+    def test_observer_key_is_scoped_and_read_only(self):
+        calls = []
+        def bootstrap(path, body):
+            calls.append((path, body))
+            return {"apiKey": "disposable-key", "permissions": body["permissions"]}
+        self.assertEqual(lab.create_read_key(bootstrap, "S"), "disposable-key")
+        self.assertEqual(calls, [("api-keys", {
+            "label": "Disposable funded invoice observer",
+            "permissions": ["btcpay.store.canviewinvoices:S"]})])
+        with self.assertRaisesRegex(AssertionError, "Unexpected observer permissions"):
+            lab.create_read_key(lambda *_: {"apiKey": "key", "permissions": ["unrestricted"]}, "S")
+
+    def test_observer_requests_are_authenticated_gets_and_fail_closed(self):
+        calls = []
+        def opener(request, timeout):
+            calls.append((request, timeout))
+            return io.BytesIO(b'{"status":"New"}')
+        api = lab.make_invoice_reader("disposable-key", "S", opener)
+        self.assertEqual(api("stores/S/invoices/I"), {"status": "New"})
+        self.assertEqual(api("stores/S/invoices/I/payment-methods?onlyAccountedPayments=false"),
+                         {"status": "New"})
+        for req, timeout in calls:
+            self.assertEqual(req.get_method(), "GET")
+            self.assertEqual(req.get_header("Authorization"), "token disposable-key")
+            self.assertIsNone(req.data)
+            self.assertEqual(timeout, 15)
+            self.assertTrue(req.full_url.startswith("http://btcpay:8080/api/v1/stores/S/invoices/"))
+        for path in ("stores/T/invoices/I", "stores/S/invoices/I/status", "stores/S/invoices/../I"):
+            with self.assertRaises(AssertionError):
+                api(path)
+        self.assertEqual(len(calls), 2)
+        def unauthorized(request, timeout):
+            raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, None)
+        with self.assertRaises(urllib.error.HTTPError):
+            lab.make_invoice_reader("bad-key", "S", unauthorized)("stores/S/invoices/I")
 
     def test_testnet_checksum(self):
         self.assertTrue(lab.testnet_address(self.addr))

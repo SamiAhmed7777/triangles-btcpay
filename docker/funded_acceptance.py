@@ -5,9 +5,11 @@ accepts arbitrary URLs, or substitutes synthetic payment observations.
 """
 import hashlib
 import json
+import re
 import secrets
 import sys
 import time
+import urllib.request
 from decimal import Decimal
 from pathlib import Path
 
@@ -17,6 +19,34 @@ AMOUNT = Decimal("1")
 PREFIX = 111
 ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 NAMES = ("exact", "partial", "outage", "reorg")
+
+
+def create_read_key(api, store):
+    # BTCPay 2.5 permits Basic auth for bootstrap accounts for five minutes.
+    # Subsequent observations use a store-scoped, read-only Greenfield API key.
+    permission = "btcpay.store.canviewinvoices:" + store
+    issued = api("api-keys", {"label": "Disposable funded invoice observer",
+                              "permissions": [permission]})
+    require(issued.get("permissions") == [permission], "Unexpected observer permissions")
+    key = issued.get("apiKey")
+    require(isinstance(key, str) and bool(key.strip()), "Missing observer API key")
+    return key
+
+
+def make_invoice_reader(key, store, opener=urllib.request.urlopen):
+    def api(path):
+        prefix = "stores/" + store + "/invoices/"
+        require(path.startswith(prefix), "Observer path outside disposable store")
+        suffix = path[len(prefix):]
+        require(re.fullmatch(r"[A-Za-z0-9]+(?:/payment-methods\?onlyAccountedPayments=false)?",
+                             suffix) is not None, "Unexpected observer path")
+        req = urllib.request.Request("http://btcpay:8080/api/v1/" + path,
+                                     headers={"Authorization": "token " + key,
+                                              "Accept": "application/json"},
+                                     method="GET")
+        with opener(req, timeout=15) as response:
+            return json.loads(response.read() or b"null", parse_float=Decimal)
+    return api
 
 
 def testnet_address(address):
@@ -140,12 +170,16 @@ def main(argv):
         invoices = {name: create(api, store) for name in NAMES}
         require(len({v["address"] for v in invoices.values()}) == len(NAMES),
                 "Duplicate funded destinations")
+        key = create_read_key(api, store)
+        reader = make_invoice_reader(key, store)
+        for invoice in invoices.values():
+            check_state(reader, invoice, Decimal(0), "New", [])
         state.touch(mode=0o600, exist_ok=False)
-        state.write_text(json.dumps({"password": password, "invoices": invoices}))
+        state.write_text(json.dumps({"apiKey": key, "store": store, "invoices": invoices}))
         print("PASS: four unique, verified testnet P2PKH checkout destinations.")
         return
     saved = json.loads(state.read_text())
-    api = make_api(saved["password"])
+    api = make_invoice_reader(saved["apiKey"], saved["store"])
     name, *args = args
     invoice = saved["invoices"][name]
     if mode == "address":
