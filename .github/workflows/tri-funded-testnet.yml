@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     env:
-      TRI_HARNESS_REF: "1fe1273ee785dd7abcb8bdb42193ae0d0257c9a1"
+      TRI_HARNESS_REF: "ec85fb33232776e25f75ed4a4769817e9cbfee38"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:

@@ -11,7 +11,7 @@ Before publishing a registry image: review dependency/third-party notices; pin O
 ## Funded, dedicated TRI testnet (separate gate)
 
 The regular candidate and genesis-only acceptance above remain unchanged. Run
-`TRI_HARNESS_REF=1fe1273ee785dd7abcb8bdb42193ae0d0257c9a1 bash
+`TRI_HARNESS_REF=ec85fb33232776e25f75ed4a4769817e9cbfee38 bash
 docker/test-funded.sh` or manually dispatch the **TRI funded testnet acceptance
 (test-only)** workflow; PR CI uses the same immutable SHA.
 
