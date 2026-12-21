@@ -30,7 +30,9 @@ mkdir "$TRI_LAB_DIR/plugins" "$TRI_LAB_DIR/client"
 sudo -n chown 10001:10001 "$TRI_LAB_DIR/triangles.conf"
 
 cli() {
-    "${compose[@]}" exec -T tri triangles-cli -datadir=/data -conf=/run/tri/triangles.conf -testnet=1 -rpcport=19112 "$@"
+    local container
+    container=$("${compose[@]}" ps --status running -q tri)
+    python3 testnet_rpc.py "$project" "$container" "$@"
 }
 cli_hex() {
     local kind=$1
