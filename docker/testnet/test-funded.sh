@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+if (( $# > 1 )) || [[ ${1:-} != "" && ${1:-} != "--published-0.2.2" ]]; then
+    echo "Usage: $0 [--published-0.2.2]" >&2
+    exit 2
+fi
+mode=${1:-candidate}
 cd "$(dirname "$0")/.."
 export TRI_LAB_DIR
 TRI_LAB_DIR=$(mktemp -d)
@@ -40,12 +45,27 @@ test -x "$TRI_LAB_DIR/miner/fixture-hash9"
 "${compose[@]}" build tri
 "${compose[@]}" pull postgres btcpay client funded
 id=BTCPayServer.Plugins.Triangles
-curl -fsSL --retry 3 -o "$TRI_LAB_DIR/$id.btcpay" "https://btcpaypluginbuilder.blob.core.windows.net/artifacts/cryptographic-triangles/2/$id.btcpay"
-printf '%s  %s\n' 5ba9073710e17eae3d5ea9daa4aa9bbe7389b60175f17d7efcc004a8b8f293c6 "$TRI_LAB_DIR/$id.btcpay" | sha256sum -c -
+published_sha=5ba9073710e17eae3d5ea9daa4aa9bbe7389b60175f17d7efcc004a8b8f293c6
+if [[ "$mode" = "--published-0.2.2" ]]; then
+    # Reproduce the published package baseline, including the known reorg failure.
+    curl -fsSL --retry 3 -o "$TRI_LAB_DIR/$id.btcpay" "https://btcpaypluginbuilder.blob.core.windows.net/artifacts/cryptographic-triangles/2/$id.btcpay"
+    printf '%s  %s\n' "$published_sha" "$TRI_LAB_DIR/$id.btcpay" | sha256sum -c -
+    echo "Funded acceptance target: exact published Builder 0.2.2"
+else
+    # Exercise the actual committed fix with the pinned Builder worker and
+    # verifier, rather than continuing to run the old published binary.
+    bash ../scripts/builder-preflight.sh "$TRI_LAB_DIR/worker-candidate"
+    (cd "$TRI_LAB_DIR/worker-candidate"; sha256sum -c SHA256SUMS)
+    cat "$TRI_LAB_DIR/worker-candidate/BUILD-INFO.txt"
+    cp "$TRI_LAB_DIR/worker-candidate/$id.btcpay" "$TRI_LAB_DIR/$id.btcpay"
+    candidate_sha=$(sha256sum "$TRI_LAB_DIR/$id.btcpay" | cut -d ' ' -f1)
+    [[ "$candidate_sha" != "$published_sha" ]] || { echo "Expected distinct source candidate, got published artifact" >&2; exit 1; }
+    printf 'Funded acceptance target: unpublished exact worker candidate SHA256 %s\n' "$candidate_sha"
+fi
 unzip -tq "$TRI_LAB_DIR/$id.btcpay"
 unzip -p "$TRI_LAB_DIR/$id.btcpay" "$id.dll" > "$TRI_LAB_DIR/expected.dll"
 test -s "$TRI_LAB_DIR/expected.dll"
-sudo cp "$TRI_LAB_DIR/$id.btcpay" "$TRI_LAB_DIR/plugins/"
+sudo install -m 0644 "$TRI_LAB_DIR/$id.btcpay" "$TRI_LAB_DIR/plugins/$id.btcpay"
 printf 'install:%s\n' "$id" | sudo tee "$TRI_LAB_DIR/plugins/commands" >/dev/null
 # Fail closed if any service publishes a port, joins a host network, or
 # attaches an external network. All runtime services use the disposable lab network.
@@ -59,5 +79,6 @@ done
 "${compose[@]}" logs --no-color btcpay | grep -F "Running plugin $id - 0.2.2"
 "${compose[@]}" exec -T btcpay cat "/plugins/$id/$id.dll" > "$TRI_LAB_DIR/installed.dll"
 cmp "$TRI_LAB_DIR/expected.dll" "$TRI_LAB_DIR/installed.dll"
+printf 'Verified loaded plugin DLL SHA256: %s\n' "$(sha256sum "$TRI_LAB_DIR/installed.dll" | cut -d ' ' -f1)"
 "${compose[@]}" run --rm --no-deps client create
 python3 -u testnet/run_funded.py "$project" "$TRI_LAB_DIR" "$TRI_LAB_DIR/miner/fixture-hash9"

@@ -2,6 +2,15 @@
 # Disposable Linux amd64 runner. No registry push or Builder account access.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Optional private output for the native acceptance job only; never publish.
+if (( $# > 1 )); then
+    echo "Usage: $0 [NEW_ABSOLUTE_OUTPUT_DIRECTORY]" >&2
+    exit 2
+fi
+output=${1:-}
+if [[ -n "$output" ]]; then
+    [[ "$output" = /* && ! -e "$output" ]] || { echo 'Use a new absolute output directory.' >&2; exit 2; }
+fi
 worker=5adb980bef898619f1f68cc3ece32868dd6e74e0
 plugin=BTCPayServer.Plugins.Triangles
 host=.upstream/btcpayserver
@@ -52,3 +61,18 @@ for project in BTCPayServer.Common BTCPayServer; do
         "$tmp/result/$project.json"
 done
 python3 scripts/verify-builder.py "$tmp/result"
+
+if [[ -n "$output" ]]; then
+    # Copy only the already verified exact worker output. Record both source
+    # and bytes; this is an unpublished build, not an official Builder release.
+    revision=$(git rev-parse HEAD)
+    mkdir -m 0700 -- "$output"
+    install -m 0600 "$tmp/result/out/$plugin.btcpay" "$tmp/result/out/$plugin.btcpay.json" "$output/"
+    (
+        cd "$output"
+        sha256sum "$plugin.btcpay" "$plugin.btcpay.json" > SHA256SUMS
+        printf 'TRI source: %s\nWorker source: %s\nWorker image: %s\nHost source: %s\nUnpublished local Builder-worker candidate\n' \
+            "$revision" "$worker" "$image" \
+            95bc38a49989f27b350713f3b170a581c71c7285 > BUILD-INFO.txt
+    )
+fi
