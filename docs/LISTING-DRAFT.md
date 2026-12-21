@@ -15,19 +15,21 @@ This is preparation material for review only. It is not a published release, a p
 | Build configuration | Release |
 | License | MIT (owner-approved; see [LICENSE](../LICENSE)) |
 | Assembly identifier | BTCPayServer.Plugins.Triangles |
-| Candidate version | 0.2.2 (verify against the final build manifest) |
+| Candidate version | 0.2.3 (verify against the final build manifest) |
 | Tested host | BTCPay Server 2.5.0 in a disposable environment; do not claim other versions have been tested |
 
 **Short description:** Native BTCPay Server integration for Cryptographic Triangles (TRI).
 
 **Long description:** Adds TRI as a BTCPay payment method with store-scoped invoice address allocation, payment links, checkout presentation, configurable confirmation policy and payment observation. The integration requires a compatible TRI node configured by the operator. The current development candidate has been exercised only in isolated test environments and is not approved for production use.
 
-## Proposed release notes — 0.2.2 candidate
+## Proposed release notes — 0.2.3 candidate
 
 - Match the patched host MVC dependency during standalone Common builds and verify both restore graphs.
 - Native TRI payment-method registration and checkout integration.
 - Durable store-scoped invoice address allocation and confirmation configuration.
 - Payment observation, duplicate detection, restart reconciliation and reorganization handling.
+- Fixed reorg retraction: orphaned TRI payments are marked unaccounted (API Invalid) and the invoice status is recalculated, including partial-payment shortfall and restart/reconfirmation cases.
+- Hardened host accounting reload and interrupted reconciliation retries; published 0.2.2 predates this fix and is not the fixed candidate.
 - Packaged plugin installation and in-place upgrade with preserved store and invoice state, as documented for previous test candidates.
 - Cross-platform offline fixture tests and a pinned BTCPay Server build dependency.
 

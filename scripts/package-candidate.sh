@@ -82,7 +82,7 @@ done
 
 mkdir -- "$output"
 dotnet "$packer/bin/Release/net10.0/BTCPayServer.PluginPacker.dll" "$stage" "$plugin" "$output"
-package="$output/$plugin/0.2.2"
+package="$output/$plugin/0.2.3"
 (
     cd "$package"
     sha256sum -c SHA256SUMS
@@ -96,7 +96,7 @@ import zipfile
 output, stage = map(Path, sys.argv[1:3])
 plugin = sys.argv[3]
 metadata = json.loads((output / f"{plugin}.btcpay.json").read_text(encoding="utf-8"))
-if (metadata.get("Identifier"), metadata.get("Version")) != (plugin, "0.2.2"):
+if (metadata.get("Identifier"), metadata.get("Version")) != (plugin, "0.2.3"):
     raise SystemExit(f"Unexpected plugin identity or version: {metadata!r}")
 if not any(
     dependency.get("Identifier") == "BTCPayServer"

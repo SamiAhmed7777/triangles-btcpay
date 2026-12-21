@@ -47,11 +47,13 @@ test -x "$TRI_LAB_DIR/miner/fixture-hash9"
 id=BTCPayServer.Plugins.Triangles
 published_sha=5ba9073710e17eae3d5ea9daa4aa9bbe7389b60175f17d7efcc004a8b8f293c6
 if [[ "$mode" = "--published-0.2.2" ]]; then
+    expected_version=0.2.2
     # Reproduce the published package baseline, including the known reorg failure.
     curl -fsSL --retry 3 -o "$TRI_LAB_DIR/$id.btcpay" "https://btcpaypluginbuilder.blob.core.windows.net/artifacts/cryptographic-triangles/2/$id.btcpay"
     printf '%s  %s\n' "$published_sha" "$TRI_LAB_DIR/$id.btcpay" | sha256sum -c -
     echo "Funded acceptance target: exact published Builder 0.2.2"
 else
+    expected_version=0.2.3
     # Exercise the actual committed fix with the pinned Builder worker and
     # verifier, rather than continuing to run the old published binary.
     bash ../scripts/builder-preflight.sh "$TRI_LAB_DIR/worker-candidate"
@@ -72,11 +74,11 @@ printf 'install:%s\n' "$id" | sudo tee "$TRI_LAB_DIR/plugins/commands" >/dev/nul
 "${compose[@]}" config --format json | jq -e 'all(.networks[]; .internal and (.external // false | not)) and all(.services[]; (.ports // [] | length) == 0 and (.network_mode // "") == "" and (.privileged // false | not))' >/dev/null
 "${compose[@]}" up -d --wait --wait-timeout 240 tri postgres btcpay
 for i in {1..90}; do
-    if "${compose[@]}" logs --no-color btcpay 2>&1 | grep -F "Running plugin $id - 0.2.2" >/dev/null && \
+    if "${compose[@]}" logs --no-color btcpay 2>&1 | grep -F "Running plugin $id - $expected_version" >/dev/null && \
         "${compose[@]}" exec -T btcpay test -s "/plugins/$id/$id.dll"; then break; fi
     sleep 2
 done
-"${compose[@]}" logs --no-color btcpay | grep -F "Running plugin $id - 0.2.2"
+"${compose[@]}" logs --no-color btcpay | grep -F "Running plugin $id - $expected_version"
 "${compose[@]}" exec -T btcpay cat "/plugins/$id/$id.dll" > "$TRI_LAB_DIR/installed.dll"
 cmp "$TRI_LAB_DIR/expected.dll" "$TRI_LAB_DIR/installed.dll"
 printf 'Verified loaded plugin DLL SHA256: %s\n' "$(sha256sum "$TRI_LAB_DIR/installed.dll" | cut -d ' ' -f1)"

@@ -16,7 +16,7 @@ namespace BTCPayServer.Plugins.Triangles;
 
 public sealed class TrianglesPlugin : BaseBTCPayServerPlugin
 {
-    public override Version Version => new(0, 2, 2);
+    public override Version Version => new(0, 2, 3);
 
     public override IBTCPayServerPlugin.PluginDependency[] Dependencies { get; } =
     [
