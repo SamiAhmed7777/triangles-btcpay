@@ -51,7 +51,7 @@ def verify(root):
     if not 0 < archive.stat().st_size <= 256 * 1024**2 or not 0 < manifest.stat().st_size <= 1024**2:
         raise ValueError("Invalid worker output size")
     metadata = json.loads(manifest.read_bytes())
-    if (metadata["Identifier"], metadata["Version"]) != (plugin, "0.2.2"):
+    if (metadata["Identifier"], metadata["Version"]) != (plugin, "0.2.3"):
         raise ValueError("Unexpected TRI identity or version")
     if not any(d["Identifier"] == "BTCPayServer" and d["Condition"] == ">=2.5.0"
                for d in metadata["Dependencies"]):

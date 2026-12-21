@@ -23,7 +23,7 @@ class WorkerOutput(unittest.TestCase):
         self.archive = out / f"{plugin}.btcpay"
         self.manifest = out / f"{plugin}.btcpay.json"
         self.manifest.write_text(json.dumps({
-            "Identifier": plugin, "Version": "0.2.2",
+            "Identifier": plugin, "Version": "0.2.3",
             "Dependencies": [{"Identifier": "BTCPayServer", "Condition": ">=2.5.0"}]
         }))
         for name in ("BTCPayServer", "BTCPayServer.Common"):
@@ -59,7 +59,7 @@ class WorkerOutput(unittest.TestCase):
         self.assertRaises(ValueError, verify, self.root)
 
     def test_wrong_version(self):
-        self.manifest.write_text(self.manifest.read_text().replace("0.2.2", "0.2.0"))
+        self.manifest.write_text(self.manifest.read_text().replace("0.2.3", "0.2.0"))
         self.assertRaises(ValueError, verify, self.root)
 
     def test_missing_manifest(self):
