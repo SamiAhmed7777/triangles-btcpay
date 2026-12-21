@@ -34,7 +34,7 @@ sudo -n chown 10001:10001 "$TRI_LAB_DIR/triangles.conf"
 docker build --target build -t "$builder" .
 docker run --rm --network none --user "$(id -u):$(id -g)" --entrypoint /bin/sh \
     -v "$PWD/testnet:/fixture:ro" -v "$TRI_LAB_DIR/miner:/fixture-output" "$builder" -ec '
-    test "$(git -c safe.directory=/src -C /src rev-parse HEAD)" = dd4e10fc6dd3c60dd7f25d9ca3b0ef451b4b078c
+    test "$(git -c safe.directory=/src -C /src rev-parse HEAD)" = 10019f398471e83dd85220f8cc51983eedb91e70
     archive=$(find /src/build -name libhash9_crypto.a -type f)
     test -f "$archive"
     cc -O2 -std=c11 -Wall -Wextra -Werror -I /src/src /fixture/hash9-fixture.c \
