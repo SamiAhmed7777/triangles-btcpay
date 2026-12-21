@@ -232,6 +232,25 @@ def main():
     lab.included(partial, second, mined2[0])
     lab.client("stable", "partial", "1000000", first + "," + second)
     lab.client("expect", "exact", "1000000", txid)
+
+    # Retract only the second of two confirmed payments. A surviving row must
+    # not keep the invoice settled when its remaining confirmed amount is short.
+    partial_fork = lab.mine_batch(mined1[0].tip, 2, 7)
+    lab.import_blocks(partial_fork)
+    ensure(lab.rpc("getblockhash", mined2[0].tip.height) == partial_fork[0].tip.hash,
+           "native fork did not replace second partial payment block")
+    lab.included(partial, first, mined1[0])
+    lab.assert_absent(partial, second)
+    lab.client("partial-retracted", "partial", "400000", first, second)
+    lab.client("expect", "exact", "1000000", txid)
+    lab.restart("btcpay")
+    lab.client("partial-retracted", "partial", "400000", first, second)
+    partial_recovered = lab.mine_batch(lab.tip, 1, 8, (payment2,))
+    lab.import_blocks(partial_recovered)
+    lab.included(partial, second, partial_recovered[0])
+    lab.client("stable", "partial", "1000000", first + "," + second)
+    lab.client("expect", "exact", "1000000", txid)
+    print("PASS: second partial payment orphaned and reconfirmed exactly once; unrelated paid invoice unchanged.")
     print("PASS: exact, partial, duplicate detection, funded outage/restart, native reorg and recovery.")
 
 

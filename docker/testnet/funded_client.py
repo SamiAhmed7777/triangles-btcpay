@@ -82,7 +82,7 @@ def setup(api, saved):
     print("PASS: prepared two one-TRI invoices in distinct stores.")
 
 
-def check(api, invoice, expected_units, expected_ids, mode):
+def check(api, invoice, expected_units, expected_ids, mode, expected_invalid=frozenset()):
     pm = methods(api, invoice["path"])
     status = api(invoice["path"])["status"]
     require(pm["destination"] == invoice["address"], "destination changed during fixture")
@@ -98,6 +98,14 @@ def check(api, invoice, expected_units, expected_ids, mode):
         invalid_ids = {p["id"].split("#", 1)[0] for p in rows if p["status"] == "Invalid"}
         require(invalid_ids == expected_ids and len(rows) == len(expected_ids),
                 "original payment was not retained exactly once as invalid")
+    elif mode == "partial-retracted":
+        require(status == "New", "partially paid invoice did not reopen after orphan")
+        require(ids == expected_ids and len(accounted) == len(expected_ids),
+                "surviving canonical payment not counted exactly once")
+        require(all(p["status"] == "Settled" for p in accounted), "surviving payment not confirmed")
+        invalid_ids = {p["id"].split("#", 1)[0] for p in rows if p["status"] == "Invalid"}
+        require(invalid_ids == expected_invalid and len(rows) == len(expected_ids) + len(expected_invalid),
+                "orphan payment row not retained exactly once")
     else:
         require(ids == expected_ids and len(accounted) == len(expected_ids),
                 "unexpected or duplicate accounted payment rows")
@@ -116,7 +124,9 @@ def main():
         setup(provision_key(saved), saved)
         return
     api = make_key_api(KEY.read_text())
-    _, label, amount, txids = sys.argv[1:]
+    _, label, amount, txids, *invalid = sys.argv[1:]
+    require(len(invalid) == (1 if mode == "partial-retracted" else 0), "unexpected invalid payment IDs")
+    expected_invalid = set(invalid[0].split(",")) if invalid else set()
     invoice = json.loads(STATE.read_text())[label]
     expected_ids = set(txids.split(",")) if txids else set()
     deadline = time.monotonic() + 150
@@ -125,7 +135,7 @@ def main():
     last_failure = None
     while True:
         try:
-            status = check(api, invoice, int(amount), expected_ids, mode)
+            status = check(api, invoice, int(amount), expected_ids, mode, expected_invalid)
             break
         except AssertionError as error:
             # Preserve the first state mismatch (and subsequent changes) in the
