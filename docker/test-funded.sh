@@ -32,6 +32,11 @@ sudo -n chown 10001:10001 "$TRI_LAB_DIR/triangles.conf"
 cli() {
     "${compose[@]}" exec -T tri triangles-cli -datadir=/data -conf=/run/tri/triangles.conf -testnet=1 -rpcport=19112 "$@"
 }
+cli_hex() {
+    local kind=$1
+    shift
+    cli "$@" | python3 rpc_result.py "$kind"
+}
 require_isolated() {
     test "$(docker network inspect "$project"_lab --format '{{.Internal}}')" = true
     cli testnetstatus | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["isolated"] is True and d["testnet"] is True and isinstance(d["blocks"], int), d'
@@ -54,7 +59,7 @@ send() {
     local name=$1 amount=$2 address txid
     address=$(client address "$name")
     cli validateaddress "$address" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["isvalid"] and d["ismine"], d'
-    txid=$(cli sendtoaddress "$address" "$amount")
+    txid=$(cli_hex hash sendtoaddress "$address" "$amount")
     [[ "$txid" =~ ^[a-f0-9]{64}$ ]]
     printf '%s\n' "$txid"
 }
@@ -62,7 +67,7 @@ prove_canonical() {
     local txid=$1 height blockhash canonical
     blockhash=$(cli getrawtransaction "$txid" 1 | python3 -c 'import json,sys; d=json.load(sys.stdin); h=d["blockhash"]; assert len(h)==64; print(h)')
     height=$(cli getblock "$blockhash" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert sys.argv[1] in d["tx"]; print(d["height"])' "$txid")
-    canonical=$(cli getblockhash "$height")
+    canonical=$(cli_hex hash getblockhash "$height")
     test "$canonical" = "$blockhash"
     printf '%s\n' "$blockhash"
 }
@@ -144,24 +149,24 @@ test "$btcpay_before" = "$(btcpay_identity)"
 reorg=$(send reorg 1)
 mine 1
 old=$(prove_canonical "$reorg")
-raw=$(cli getrawtransaction "$reorg")
+raw=$(cli_hex transaction getrawtransaction "$reorg")
 [[ "$raw" =~ ^[a-fA-F0-9]+$ ]]
 client wait reorg 1 Settled "$reorg"
 require_isolated
 height=$(cli getblockcount)
-test "$(cli getblockhash "$height")" = "$old"
+test "$(cli_hex hash getblockhash "$height")" = "$old"
 last=$(cli testnetfork 1 | python3 -c 'import json,sys; a=json.load(sys.stdin); assert len(a)>=2 and len(set(a))==len(a) and all(len(v)==64 for v in a); print(a[-1])')
 require_isolated
 new_height=$(cli getblockcount)
 test "$new_height" -gt "$height"
-test "$(cli getblockhash "$new_height")" = "$last"
-test "$(cli getblockhash "$height")" != "$old"
+test "$(cli_hex hash getblockhash "$new_height")" = "$last"
+test "$(cli_hex hash getblockhash "$height")" != "$old"
 client retracted reorg "$reorg"
 # Orphaned regular transactions may return to mempool; re-confirm explicitly.
 require_isolated
 mempool=$(cli getrawmempool)
 if ! printf "%s\n" "$mempool" | python3 -c 'import json,sys; assert sys.argv[1] in json.load(sys.stdin)' "$reorg"; then
-    test "$(cli sendrawtransaction "$raw")" = "$reorg"
+    test "$(cli_hex hash sendrawtransaction "$raw")" = "$reorg"
 fi
 mine 1
 new_block=$(prove_canonical "$reorg")
