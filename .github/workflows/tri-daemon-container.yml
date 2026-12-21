@@ -24,6 +24,8 @@ jobs:
           persist-credentials: false
       - name: Validate checkout/outage assertions offline
         run: python3 -m unittest discover -s docker -p test_acceptance.py -v
+      - name: Verify exact reviewed archive selection offline
+        run: python3 -m unittest discover -s docker -p test_reviewed_package.py -v
       - name: Build pinned daemon and test exact official packages
         run: bash docker/test-isolated.sh
       - name: Save exact local image provenance and notice review inputs

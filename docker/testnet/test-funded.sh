@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 mode=${1:-candidate}
-expected_version=0.2.2
+expected_version=0.2.3
 case "$mode" in
     candidate|--published-0.2.2) (( $# <= 1 )) || exit 2 ;;
     --published)
@@ -52,6 +52,7 @@ test -x "$TRI_LAB_DIR/miner/fixture-hash9"
 id=BTCPayServer.Plugins.Triangles
 published_sha=5ba9073710e17eae3d5ea9daa4aa9bbe7389b60175f17d7efcc004a8b8f293c6
 if [[ "$mode" = "--published-0.2.2" ]]; then
+    expected_version=0.2.2
     # Reproduce the published package baseline, including the known reorg failure.
     curl -fsSL --retry 3 -o "$TRI_LAB_DIR/$id.btcpay" "https://btcpaypluginbuilder.blob.core.windows.net/artifacts/cryptographic-triangles/2/$id.btcpay"
     printf '%s  %s\n' "$published_sha" "$TRI_LAB_DIR/$id.btcpay" | sha256sum -c -

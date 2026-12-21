@@ -23,7 +23,7 @@ with zipfile.ZipFile(path) as z:
     names = {e.filename for e in entries}
     if len(entries) != len(names) or not required <= names or any(not sqlite.fullmatch(n) for n in names - required):
         raise ValueError("Published archive does not match reviewed plugin allowlist")
-    if any(e.is_dir() or stat.S_ISLNK(e.external_attr >> 16) or not e.file_size for e in entries) or sum(e.file_size for e in entries) > 256 * 1024**2:
+    if any(e.is_dir() or stat.S_IFMT(e.external_attr >> 16) not in (0, stat.S_IFREG) or not e.file_size for e in entries) or sum(e.file_size for e in entries) > 256 * 1024**2:
         raise ValueError("Invalid archive entry sizes")
     if z.testzip() is not None:
         raise ValueError("Corrupt archive")
