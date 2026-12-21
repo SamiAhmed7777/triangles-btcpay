@@ -1,0 +1,345 @@
+diff --git a/btcpay-setup.sh b/btcpay-setup.sh
+index a4747e2..9b0ae99 100755
+--- a/btcpay-setup.sh
++++ b/btcpay-setup.sh
+@@ -74,7 +74,7 @@ Environment variables:
+     LETSENCRYPT_EMAIL: A mail will be sent to this address if certificate expires and fail to renew automatically (eg. me@example.com)
+     NBITCOIN_NETWORK: The type of network to use (eg. mainnet, signet, testnet or regtest. Default: mainnet)
+     LIGHTNING_ALIAS: An alias for your lightning network node if used
+-    BTCPAYGEN_CRYPTO1: First supported crypto currency (btc, ltc, grs, ftc, doge, mona, dash, xmr, bdx, lbtc, zec, dcr. Default: btc)
++    BTCPAYGEN_CRYPTO1: First supported crypto currency (btc, ltc, grs, ftc, doge, mona, dash, xmr, bdx, lbtc, zec, dcr, tri. Default: btc)
+     BTCPAYGEN_CRYPTO2: Second supported crypto currency (Default: empty)
+     BTCPAYGEN_CRYPTON: Nth supported crypto currency, where N is at most 9. (Default: empty)
+     BTCPAYGEN_REVERSEPROXY: Whether to use or not a reverse proxy. NGinx setup HTTPS for you. (eg. nginx, none. Default: nginx)
+@@ -232,7 +232,7 @@ echo "
+ Parameters passed:"
+ for variable in "${BTCPAY_ENV_VARIABLES[@]}"; do
+     case "$variable" in
+-        CLOUDFLARE_TUNNEL_TOKEN)
++        CLOUDFLARE_TUNNEL_TOKEN|BTCPAY_TRI_DAEMON_PASSWORD)
+             continue
+             ;;
+     esac
+diff --git a/docker-compose-generator/crypto-definitions.json b/docker-compose-generator/crypto-definitions.json
+index e89b050..5fa6479 100644
+--- a/docker-compose-generator/crypto-definitions.json
++++ b/docker-compose-generator/crypto-definitions.json
+@@ -82,5 +82,12 @@
+     "CLightningFragment": null,
+     "LNDFragment": null,
+     "PhoenixdFragment": null
++  },
++  {
++    "Crypto": "tri",
++    "CryptoFragment": "triangles",
++    "CLightningFragment": null,
++    "LNDFragment": null,
++    "PhoenixdFragment": null
+   }
+ ]
+diff --git a/docker-compose-generator/docker-fragments/triangles.yml b/docker-compose-generator/docker-fragments/triangles.yml
+new file mode 100644
+index 0000000..dfbbb64
+--- /dev/null
++++ b/docker-compose-generator/docker-fragments/triangles.yml
+@@ -0,0 +1,87 @@
++# Draft: supply the immutable digest of the validated TRI daemon image.
++services:
++  trianglesd:
++    restart: unless-stopped
++    container_name: btcpayserver_trianglesd
++    image: ${BTCPAY_TRI_DAEMON_IMAGE:?set the validated TRI daemon image by digest}
++    user: "10001:10001"
++    environment:
++      TRI_NETWORK: ${NBITCOIN_NETWORK:-regtest}
++      TRI_RPC_PASSWORD: ${BTCPAY_TRI_DAEMON_PASSWORD:?set a unique 64-character hex RPC password}
++    entrypoint:
++      - /bin/sh
++      - -ec
++      - |
++        if [ "$$TRI_NETWORK" != mainnet ]; then
++          echo "TRI plugin supports mainnet addresses only; refusing this network" >&2
++          exit 1
++        fi
++        case "$$TRI_RPC_PASSWORD" in
++          *[!0-9a-f]*) echo "TRI RPC password must be lowercase hex" >&2; exit 1 ;;
++        esac
++        if [ "$${#TRI_RPC_PASSWORD}" -ne 64 ]; then
++          echo "TRI RPC password must contain 64 characters" >&2
++          exit 1
++        fi
++        umask 077
++        config=$$(mktemp /tmp/btcpay-tri.XXXXXX)
++        printf 'rpcuser=btcpaytri\nrpcpassword=%s\n' "$$TRI_RPC_PASSWORD" > "$$config"
++        mv -f "$$config" /tmp/btcpay-tri.conf
++        unset TRI_RPC_PASSWORD config
++        exec "$$@"
++      - --
++    command:
++      - trianglesd
++      - -datadir=/data
++      - -conf=/tmp/btcpay-tri.conf
++      - -daemon=0
++      - -printtoconsole
++      - -server=1
++      - -testnet=0
++      - -rpcport=19112
++      - -rpcbind=172.30.93.2
++      - -rpcallowip=172.30.93.2
++      - -rpcallowip=172.30.93.3
++      - -addressindex=1
++      - -txindex=1
++      - -staking=0
++      - -upnp=0
++      - -listen=0
++    volumes:
++      - "triangles_datadir:/data"
++    networks:
++      default:
++        gw_priority: 1
++      tri_rpc:
++        ipv4_address: 172.30.93.2
++        aliases:
++          - tri-rpc
++    security_opt:
++      - no-new-privileges:true
++    cap_drop:
++      - ALL
++    stop_grace_period: 90s
++    healthcheck:
++      test: ["CMD", "triangles-cli", "-datadir=/data", "-conf=/tmp/btcpay-tri.conf", "-rpcconnect=172.30.93.2", "-rpcport=19112", "getblockcount"]
++      interval: 10s
++      timeout: 5s
++      retries: 36
++      start_period: 60s
++  btcpayserver:
++    environment:
++      BTCPAY_TRI_DAEMON_URI: http://tri-rpc:19112/
++      BTCPAY_TRI_DAEMON_USERNAME: btcpaytri
++      BTCPAY_TRI_DAEMON_PASSWORD: ${BTCPAY_TRI_DAEMON_PASSWORD:?set a unique 64-character hex RPC password}
++    networks:
++      default:
++        gw_priority: 1
++      tri_rpc:
++        ipv4_address: 172.30.93.3
++volumes:
++  triangles_datadir:
++networks:
++  tri_rpc:
++    internal: true
++    ipam:
++      config:
++        - subnet: 172.30.93.0/29
+diff --git a/docs/fragments.md b/docs/fragments.md
+index 1a88b0b..84fce91 100644
+--- a/docs/fragments.md
++++ b/docs/fragments.md
+@@ -93,3 +93,35 @@ formal generator prerequisite, so confirm LND is enabled.
+ 
+ For settings or services not represented here, create a `.custom.yml` fragment
+ instead of editing generated Compose output. See [Customization](./customization.md).
++
++## Cryptographic Triangles (draft)
++
++The `triangles` fragment corresponds to `BTCPAYGEN_CRYPTO<n>=tri` (replace
++`<n>` with an unused crypto slot). It uses the independently installed
++Cryptographic Triangles BTCPay plugin and its own classic daemon RPC. It
++does not register TRI as an NBXplorer chain or Lightning implementation.
++
++This draft is blocked on a validated, published daemon image. Set
++`BTCPAY_TRI_DAEMON_IMAGE` to its full immutable registry reference
++(`registry/repository@sha256:...`), not a mutable tag. The image must provide
++`trianglesd`, `triangles-cli`, UID/GID 10001, and the address-index fix.
++Set `BTCPAY_TRI_DAEMON_PASSWORD` to a unique random 64-character lowercase
++hex password; no default password is provided. Keep the BTCPay environment
++file and backups private: the password is available to Docker administrators
++through container environment inspection. Do not share rendered Compose
++configurations containing credentials.
++
++The plugin accepts mainnet addresses only; the wrapper rejects other BTCPay
++networks instead of silently starting a mainnet daemon in a test stack.
++The dedicated internal RPC network uses 172.30.93.0/29; verify the subnet
++does not overlap existing networks before any future installation. The
++daemon binds only the private address and permits only BTCPay and its own
++health check, with authentication required for both. Neither RPC nor P2P
++has a published host port. The default bridge retains outbound peer access.
++
++The `triangles_datadir` named volume contains the wallet, chain, and indexes.
++Treat it as sensitive wallet storage, never delete it during ordinary updates,
++and verify a restorable wallet backup independently. Existing pre-fix indexes
++must undergo a separately validated reindex; do not attach an old data volume
++automatically. Installation, image provenance, restart and funded isolated
++invoice acceptance remain release gates; this draft is not production-ready.
+diff --git a/helpers.sh b/helpers.sh
+index 29be8bd..bb64984 100755
+--- a/helpers.sh
++++ b/helpers.sh
+@@ -18,6 +18,8 @@ BTCPAY_ENV_VARIABLES=(
+     TRUST_DOWNSTREAM_PROXY
+     NOREVERSEPROXY_HTTP_PORT
+     BTCPAY_IMAGE
++    BTCPAY_TRI_DAEMON_IMAGE
++    BTCPAY_TRI_DAEMON_PASSWORD
+     BTCPAY_UPDATE_CLEAN
+     BTCPAY_IPV4_OPTIONS_FILTER
+     ACME_CA_URI
+@@ -297,6 +299,21 @@ btcpay_reload_sshd() {
+ btcpay_update_docker_env() {
+ btcpay_expand_variables
+ 
++if [[ "${BTCPAY_CRYPTOS,,}" =~ (^|\;)tri(\;|$) ]]; then
++    if [[ "${NBITCOIN_NETWORK-}" != mainnet ]]; then
++        echo "TRI plugin requires NBITCOIN_NETWORK=mainnet." >&2
++        return 1
++    fi
++    if [[ ! "${BTCPAY_TRI_DAEMON_IMAGE-}" =~ ^[^[:space:]@]+@sha256:[0-9a-f]{64}$ ]]; then
++        echo "TRI requires a validated daemon image reference by SHA-256 digest." >&2
++        return 1
++    fi
++    if [[ ! "${BTCPAY_TRI_DAEMON_PASSWORD-}" =~ ^[0-9a-f]{64}$ ]]; then
++        echo "TRI requires a unique 64-character lowercase hex RPC password." >&2
++        return 1
++    fi
++fi
++
+ local variable
+ local value
+ for variable in "${BTCPAY_ENV_VARIABLES[@]}"; do
+@@ -328,6 +345,13 @@ if [[ -f "$sshd_config" ]] && \
+    fi
+ fi
+ 
++# The TRI plugin consumes RPC authentication through environment variables.
++# Protect the saved credentials before writing them (including existing files).
++if [[ -n "${BTCPAY_TRI_DAEMON_PASSWORD-}" ]]; then
++    (umask 077; touch "$BTCPAY_ENV_FILE") &&
++        chmod 600 "$BTCPAY_ENV_FILE" || return 1
++fi
++
+ for variable in "${BTCPAY_ENV_VARIABLES[@]}"; do
+     printf '%s=%s\n' "$variable" "${!variable-}"
+ done > "$BTCPAY_ENV_FILE"
+diff --git a/tests/docker-compose-generator-test.sh b/tests/docker-compose-generator-test.sh
+index 533d489..8e5970e 100755
+--- a/tests/docker-compose-generator-test.sh
++++ b/tests/docker-compose-generator-test.sh
+@@ -215,4 +215,85 @@ set -e
+ [ "$proxy_conflict_status" -eq 1 ]
+ [[ "$proxy_conflict_output" == *"group 'proxy'"* ]]
+ 
++# TRI is a plugin-owned chain, never an NBXplorer or Lightning chain.
++# Use fake image and credentials only for static Compose rendering; no pulls.
++(
++    export BTCPAY_TRI_DAEMON_IMAGE="example.invalid/triangles@sha256:$(printf '0%.0s' {1..64})"
++    export BTCPAY_TRI_DAEMON_PASSWORD="$(printf 'a%.0s' {1..64})"
++    export NBITCOIN_NETWORK=mainnet
++    export BTCPAYGEN_REVERSEPROXY=none
++    export BTCPAYGEN_LIGHTNING=none
++    export BTCPAYGEN_ADDITIONAL_FRAGMENTS=""
++    export BTCPAYGEN_EXCLUDE_FRAGMENTS=""
++    for selection in tri mixed baseline; do
++        export BTCPAYGEN_CRYPTO1=tri BTCPAYGEN_CRYPTO2=""
++        case "$selection" in
++            mixed) export BTCPAYGEN_CRYPTO1=btc BTCPAYGEN_CRYPTO2=tri BTCPAYGEN_LIGHTNING=lnd ;;
++            baseline) export BTCPAYGEN_CRYPTO1=btc BTCPAYGEN_CRYPTO2="" BTCPAYGEN_LIGHTNING=none ;;
++        esac
++        (
++            cd "$generator_dir"
++            BTCPAYGEN_SUBNAME="tri-$selection" dotnet run --no-build \
++                --project src/docker-compose-generator.csproj \
++                --configuration Release --no-launch-profile \
++                -p:TargetFrameworkOverride=net8.0
++        )
++        config="$test_dir/Generated/docker-compose.tri-$selection.yml"
++        rendered="$test_dir/tri-$selection.json"
++        docker compose -f "$config" config --format json > "$rendered"
++        if [ "$selection" = baseline ]; then
++            jq -e '.services.trianglesd == null and .networks.tri_rpc == null and
++                .services.btcpayserver.environment.BTCPAY_TRI_DAEMON_URI == null' "$rendered" >/dev/null
++            continue
++        fi
++        jq -e '.fragments | index("triangles") != null' "$test_dir/Generated/manifest.json" >/dev/null
++        jq -e '
++            .services.trianglesd as $d |
++            $d.user == "10001:10001" and
++            ($d.ports // [] | length) == 0 and
++            ($d.command | index("-rpcbind=172.30.93.2") != null) and
++            ([$d.command[] | select(startswith("-rpcallowip="))] | sort) ==
++                ["-rpcallowip=172.30.93.2","-rpcallowip=172.30.93.3"] and
++            ($d.command | index("-addressindex=1") != null) and
++            ($d.command | index("-txindex=1") != null) and
++            any($d.volumes[]; .source == "triangles_datadir" and .target == "/data") and
++            .networks.tri_rpc.internal and
++            $d.networks.tri_rpc.ipv4_address == "172.30.93.2" and
++            .services.btcpayserver.networks.tri_rpc.ipv4_address == "172.30.93.3" and
++            .services.btcpayserver.environment.BTCPAY_TRI_DAEMON_URI == "http://tri-rpc:19112/" and
++            .services.btcpayserver.environment.BTCPAY_TRI_DAEMON_PASSWORD == $d.environment.TRI_RPC_PASSWORD and
++            (($d.entrypoint + $d.command | join(" ")) | contains($d.environment.TRI_RPC_PASSWORD) | not)
++        ' "$rendered" >/dev/null
++        if [ "$selection" = tri ]; then
++            jq -e '.services.nbxplorer == null and .services.lnd_bitcoin == null and
++                .services.btcpayserver.environment.BTCPAY_CHAINS == null' "$rendered" >/dev/null
++            # Exercise the emitted entrypoint without starting a node.
++            wrapper="$(jq -r '.services.trianglesd.entrypoint[2]' "$rendered")"
++            wrapper="${wrapper//\$\$/\$}"
++            wrapper="${wrapper//\/tmp\/btcpay-tri/$test_dir/btcpay-tri}"
++            TRI_NETWORK=mainnet TRI_RPC_PASSWORD="$BTCPAY_TRI_DAEMON_PASSWORD" \
++                sh -ec "$wrapper" -- sh -c 'test "${TRI_RPC_PASSWORD+x}" != x'
++            test "$(stat -c %a "$test_dir/btcpay-tri.conf")" = 600
++            grep -Fxq "rpcpassword=$BTCPAY_TRI_DAEMON_PASSWORD" "$test_dir/btcpay-tri.conf"
++            if TRI_NETWORK=regtest TRI_RPC_PASSWORD="$BTCPAY_TRI_DAEMON_PASSWORD" \
++                sh -ec "$wrapper" -- true; then
++                echo "TRI wrapper accepted regtest" >&2; exit 1
++            fi
++            if TRI_NETWORK=mainnet TRI_RPC_PASSWORD=short sh -ec "$wrapper" -- true; then
++                echo "TRI wrapper accepted invalid credentials" >&2; exit 1
++            fi
++        else
++            jq -e '.services.nbxplorer.environment.NBXPLORER_CHAINS == "btc" and
++                .services.btcpayserver.environment.BTCPAY_CHAINS == "btc" and
++                .services.lnd_bitcoin != null' "$rendered" >/dev/null
++        fi
++        if BTCPAY_TRI_DAEMON_PASSWORD="" docker compose -f "$config" config --quiet 2>/dev/null; then
++            echo "TRI Compose accepted missing credentials" >&2; exit 1
++        fi
++        if BTCPAY_TRI_DAEMON_IMAGE="" docker compose -f "$config" config --quiet 2>/dev/null; then
++            echo "TRI Compose accepted missing image" >&2; exit 1
++        fi
++    done
++)
++
+ printf 'Docker Compose generator tests passed\n'
+diff --git a/tests/environment-test.sh b/tests/environment-test.sh
+index 82981eb..fefd295 100755
+--- a/tests/environment-test.sh
++++ b/tests/environment-test.sh
+@@ -87,6 +87,29 @@ btcpay_update_docker_env
+ grep -Fxq 'BTCPAY_HOST=example.com' "$BTCPAY_ENV_FILE"
+ grep -Fxq 'TRUST_DOWNSTREAM_PROXY=true' "$BTCPAY_ENV_FILE"
+ 
++# TRI credentials and image survive setup, but the env file becomes private.
++export BTCPAYGEN_CRYPTO1=tri NBITCOIN_NETWORK=mainnet
++export BTCPAY_TRI_DAEMON_IMAGE="example.invalid/triangles@sha256:$(printf '0%.0s' {1..64})"
++export BTCPAY_TRI_DAEMON_PASSWORD="$(printf 'a%.0s' {1..64})"
++chmod 644 "$BTCPAY_ENV_FILE"
++btcpay_update_docker_env
++grep -Fxq "BTCPAY_TRI_DAEMON_IMAGE=$BTCPAY_TRI_DAEMON_IMAGE" "$BTCPAY_ENV_FILE"
++grep -Fxq "BTCPAY_TRI_DAEMON_PASSWORD=$BTCPAY_TRI_DAEMON_PASSWORD" "$BTCPAY_ENV_FILE"
++test "$(stat -c %a "$BTCPAY_ENV_FILE")" = 600
++cp "$BTCPAY_ENV_FILE" "$test_dir/tri.env"
++if BTCPAY_TRI_DAEMON_IMAGE="example.invalid/triangles:latest" btcpay_update_docker_env; then
++    printf 'TRI must require a pinned image digest\n' >&2; exit 1
++fi
++cmp -s "$test_dir/tri.env" "$BTCPAY_ENV_FILE"
++if NBITCOIN_NETWORK=regtest btcpay_update_docker_env; then
++    printf 'TRI must reject unsupported BTCPay networks\n' >&2; exit 1
++fi
++cmp -s "$test_dir/tri.env" "$BTCPAY_ENV_FILE"
++if BTCPAY_TRI_DAEMON_PASSWORD="short" btcpay_update_docker_env; then
++    printf 'TRI must reject an invalid RPC password\n' >&2; exit 1
++fi
++cmp -s "$test_dir/tri.env" "$BTCPAY_ENV_FILE"
++
+ cp "$BTCPAY_ENV_FILE" "$test_dir/expected.env"
+ export BTCPAY_HOST=$'example.com\nPROMPT_COMMAND=id'
+ if btcpay_update_docker_env; then
