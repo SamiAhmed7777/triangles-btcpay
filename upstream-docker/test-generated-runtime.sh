@@ -7,6 +7,12 @@ lab=$(cd "$2" && pwd)
 directory=$(mktemp -d)
 project="tri-generated-$(openssl rand -hex 5)"
 image="$project-daemon:local"
+registry_image=${TRI_REVIEWED_REGISTRY_IMAGE:-}
+if [[ -n "$registry_image" ]]; then
+    [[ "$registry_image" =~ ^ghcr\.io/samiahmed7777/triangles-btcpay/trianglesd@sha256:[0-9a-f]{64}$ && "$registry_image" != *@sha256:"$(printf '0%.0s' {1..64})" ]] || exit 2
+    image=$registry_image
+fi
+expected_version=0.2.2
 compose=(docker compose -p "$project" -f "$directory/compose.json")
 cleanup() {
     rc=$?
@@ -16,12 +22,12 @@ cleanup() {
         if ((rc)); then "${compose[@]}" ps >&2 || true; fi
         "${compose[@]}" down --volumes --remove-orphans || true
     fi
-    docker image rm "$image" >/dev/null 2>&1 || true
+    if [[ -z "$registry_image" ]]; then docker image rm "$image" >/dev/null 2>&1 || true; fi
     sudo rm -rf -- "$directory"
     exit "$rc"
 }
 trap cleanup EXIT
-export BTCPAY_TRI_DAEMON_IMAGE="example.invalid/triangles@sha256:$(printf '0%.0s' {1..64})"
+export BTCPAY_TRI_DAEMON_IMAGE="${registry_image:-example.invalid/triangles@sha256:$(printf '0%.0s' {1..64})}"
 export BTCPAY_TRI_DAEMON_PASSWORD
 BTCPAY_TRI_DAEMON_PASSWORD=$(openssl rand -hex 32)
 openssl rand -hex 32 > "$directory/pg-password"
@@ -44,16 +50,34 @@ mkdir "$directory/plugins" "$directory/client"
 sed 's|http://btcpay:8080/|http://btcpayserver:49392/|g' "$lab/docker/acceptance.py" > "$directory/acceptance.py"
 chmod 644 "$directory/acceptance.py"
 python3 "$here/prepare-runtime-lab.py" "$directory/rendered.json" "$directory/compose.json" \
-    "$image" "$directory" "$directory/pg-password"
+    "$image" "$directory" "$directory/pg-password" ${registry_image:+"$registry_image"}
 # Pull/download/build before creating the fully internal disposable runtime.
 host_image=$(jq -r '.services.btcpayserver.image' "$directory/compose.json")
-docker build -t "$image" "$lab/docker"
+if [[ -n "$registry_image" ]]; then
+    docker pull "$registry_image"
+    docker image inspect "$registry_image" --format '{{json .RepoDigests}}' | jq -e --arg ref "$registry_image" 'index($ref) != null' > /dev/null
+else
+    docker build -t "$image" "$lab/docker"
+fi
+expected_image_id=$(docker image inspect "$image" --format '{{.Id}}')
+echo "Runtime daemon reference: $image; image ID: $expected_image_id"
+docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' | grep -Fx dd4e10fc6dd3c60dd7f25d9ca3b0ef451b4b078c
+docker run --rm --network none --entrypoint sh "$image" -ec 'cd /opt/tri && sha256sum -c provenance/binaries.sha256 && cat provenance/classic-commit.txt provenance/rocksdb-commit.txt'
 docker pull "$host_image"
 docker pull postgres:16-alpine
 docker pull python:3.12-alpine
 id=BTCPayServer.Plugins.Triangles
-curl -fsSL --retry 3 -o "$directory/$id.btcpay" "https://btcpaypluginbuilder.blob.core.windows.net/artifacts/cryptographic-triangles/2/$id.btcpay"
-printf '%s  %s\n' 5ba9073710e17eae3d5ea9daa4aa9bbe7389b60175f17d7efcc004a8b8f293c6 "$directory/$id.btcpay" | sha256sum -c -
+if [[ -n "${BUILDER_BUILD:-}${BUILDER_VERSION:-}${BUILDER_SHA256:-}" ]]; then
+    expected_version=$BUILDER_VERSION
+    bash "$lab/docker/download-reviewed-builder-package.sh" "$BUILDER_BUILD" "$BUILDER_VERSION" "$BUILDER_SHA256" "$directory/$id.btcpay"
+else
+    if [[ -n "$registry_image" ]]; then
+        echo "Registry acceptance requires the exact reviewed newer Builder package" >&2
+        exit 2
+    fi
+    curl -fsSL --retry 3 -o "$directory/$id.btcpay" "https://btcpaypluginbuilder.blob.core.windows.net/artifacts/cryptographic-triangles/2/$id.btcpay"
+    printf '%s  %s\n' 5ba9073710e17eae3d5ea9daa4aa9bbe7389b60175f17d7efcc004a8b8f293c6 "$directory/$id.btcpay" | sha256sum -c -
+fi
 unzip -tq "$directory/$id.btcpay"
 unzip -p "$directory/$id.btcpay" "$id.dll" > "$directory/expected.dll"
 test -s "$directory/expected.dll"
@@ -64,6 +88,7 @@ cli() {
         -rpcconnect=172.30.93.2 -rpcport=19112 "$@"
 }
 isolation() {
+    test "$(docker inspect --format '{{.Image}}' "$("${compose[@]}" ps --status running -q trianglesd)")" = "$expected_image_id"
     for network in default tri_rpc; do
         test "$(docker network inspect "$project"_$network --format '{{.Internal}}')" = true
     done
@@ -73,13 +98,14 @@ isolation() {
 }
 verify_package() {
     for i in {1..90}; do
-        if "${compose[@]}" logs --no-color btcpayserver 2>&1 | grep -F "Running plugin $id - 0.2.2" >/dev/null && \
+        if "${compose[@]}" logs --no-color btcpayserver 2>&1 | grep -E "Running plugin BTCPayServer[.]Plugins[.]Triangles - ${expected_version//./[.]}([[:space:]]|$)" >/dev/null && \
             "${compose[@]}" exec -T btcpayserver test -s "/plugins/$id/$id.dll"; then break; fi
         sleep 2
     done
-    "${compose[@]}" logs --no-color btcpayserver | grep -F "Running plugin $id - 0.2.2"
+    "${compose[@]}" logs --no-color btcpayserver | grep -E "Running plugin BTCPayServer[.]Plugins[.]Triangles - ${expected_version//./[.]}([[:space:]]|$)"
     "${compose[@]}" exec -T btcpayserver cat "/plugins/$id/$id.dll" > "$directory/installed.dll"
     cmp "$directory/expected.dll" "$directory/installed.dll"
+    printf 'Verified loaded plugin DLL SHA256: %s\n' "$(sha256sum "$directory/installed.dll" | cut -d ' ' -f1)"
 }
 verify_addresses() {
     local addresses
@@ -106,4 +132,4 @@ test -z "$running"
 isolation
 "${compose[@]}" run --rm --no-deps client verify
 verify_addresses
-echo 'PASS: generated TRI wrapper, private RPC network, emitted BTCPay image and plugin RPC settings, exact Builder 0.2.2 checkout, and persistent unpaid recovery on isolated genesis.'
+echo "PASS: generated TRI wrapper, private RPC network, emitted BTCPay image and plugin RPC settings, exact Builder $expected_version checkout, and persistent unpaid recovery on isolated genesis; daemon $image ($expected_image_id)."

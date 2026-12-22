@@ -2,6 +2,16 @@ name: TRI daemon container acceptance
 "on":
   pull_request:
   workflow_dispatch:
+    inputs:
+      builder_build:
+        description: 'Reviewed newer official Builder build number (optional)'
+        type: string
+      builder_version:
+        description: 'Reviewed newer plugin version'
+        type: string
+      builder_sha256:
+        description: 'Exact published archive SHA256'
+        type: string
 permissions:
   contents: read
 jobs:
@@ -14,8 +24,25 @@ jobs:
           persist-credentials: false
       - name: Validate checkout/outage assertions offline
         run: python3 -m unittest discover -s docker -p test_acceptance.py -v
+      - name: Verify exact reviewed archive selection offline
+        run: python3 -m unittest discover -s docker -p test_reviewed_package.py -v
       - name: Build pinned daemon and test exact official packages
         run: bash docker/test-isolated.sh
+      - name: Save exact local image provenance and notice review inputs
+        run: |
+          image=$(docker image inspect tri-daemon-candidate:dd4e10f --format '{{.Id}}')
+          mkdir "$RUNNER_TEMP/tri-image-review"
+          docker image inspect "$image" > "$RUNNER_TEMP/tri-image-review/image.json"
+          container=$(docker create --network none "$image")
+          trap 'docker rm -v "$container" >/dev/null' EXIT
+          docker cp "$container:/opt/tri/provenance" "$RUNNER_TEMP/tri-image-review/"
+          docker cp "$container:/opt/tri/licenses" "$RUNNER_TEMP/tri-image-review/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tri-image-review-inputs
+          path: ${{ runner.temp }}/tri-image-review/
+          if-no-files-found: error
+          retention-days: 7
   funded-native:
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -27,4 +54,13 @@ jobs:
       - name: Verify fixture wire invariants
         run: python3 -m unittest discover -s docker/testnet -p test_chain_fixture.py -v
       - name: Fund, settle, reorganize and recover on disposable native TRI with current Builder-worker candidate
-        run: bash docker/testnet/test-funded.sh
+        env:
+          BUILDER_BUILD: ${{ inputs.builder_build }}
+          BUILDER_VERSION: ${{ inputs.builder_version }}
+          BUILDER_SHA256: ${{ inputs.builder_sha256 }}
+        run: |
+          if [[ -n "$BUILDER_BUILD$BUILDER_VERSION$BUILDER_SHA256" ]]; then
+            bash docker/testnet/test-funded.sh --published "$BUILDER_BUILD" "$BUILDER_VERSION" "$BUILDER_SHA256"
+          else
+            bash docker/testnet/test-funded.sh
+          fi

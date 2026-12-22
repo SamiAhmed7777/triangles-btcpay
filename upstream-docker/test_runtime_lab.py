@@ -92,6 +92,18 @@ class RuntimeLabTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.lab(rendered)
 
+    def test_registry_digest_preserved_and_mismatch_rejected(self):
+        rendered = fixture()
+        ref = "ghcr.io/samiahmed7777/triangles-btcpay/trianglesd@sha256:" + "a" * 64
+        rendered["services"]["trianglesd"]["image"] = ref
+        lab = prepare.build_lab(rendered, "/tmp/disposable", ref, "fixture-pg", ref)
+        self.assertEqual(lab["services"]["trianglesd"]["image"], ref)
+        self.assertEqual(lab["services"]["trianglesd"]["pull_policy"], "never")
+        for bad in ("triangles:latest", ref[:-1] + "b",
+                    "ghcr.io/other/trianglesd@sha256:" + "a" * 64):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                prepare.build_lab(rendered, "/tmp/disposable", bad, "fixture-pg", bad)
+
 
 if __name__ == "__main__":
     unittest.main()

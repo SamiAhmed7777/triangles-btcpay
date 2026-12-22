@@ -7,6 +7,7 @@ Stock package installation uses the separately tested lab paths and database.
 No generated production volumes or host mounts are ever attached.
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -22,13 +23,24 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def build_lab(rendered, directory, image, pg_password):
+FIXTURE_IMAGE = "example.invalid/triangles@sha256:" + "0" * 64
+
+
+def registry_ref(image):
+    return bool(re.fullmatch(r"ghcr\.io/samiahmed7777/triangles-btcpay/trianglesd@sha256:[0-9a-f]{64}", image)) and not image.endswith("0" * 64)
+
+
+def build_lab(rendered, directory, image, pg_password, registry_image=None):
     daemon = rendered["services"]["trianglesd"]
     host = rendered["services"]["btcpayserver"]
     rpc = rendered["networks"]["tri_rpc"]
     require(daemon["user"] == "10001:10001", "Unexpected daemon user")
     require(not daemon.get("ports") and not daemon.get("network_mode"), "Unexpected host exposure")
-    require(daemon["image"].startswith("example.invalid/triangles@sha256:"), "Expected fixture image selector")
+    if registry_image is None:
+        require(daemon["image"] == FIXTURE_IMAGE, "Expected fixture image selector")
+    else:
+        require(registry_ref(registry_image), "Expected immutable owner registry image")
+        require(daemon["image"] == registry_image == image, "Rendered or runtime registry digest changed")
     require(daemon["environment"]["TRI_NETWORK"] == "mainnet", "Unexpected generated network selection")
     require(daemon["networks"]["tri_rpc"]["ipv4_address"] == "172.30.93.2", "Unexpected daemon RPC IP")
     require("tri-rpc" in daemon["networks"]["tri_rpc"]["aliases"], "Missing RPC alias")
@@ -95,7 +107,9 @@ def build_lab(rendered, directory, image, pg_password):
 
 
 if __name__ == "__main__":
-    rendered, destination, image, directory, pg_file = sys.argv[1:]
+    rendered, destination, image, directory, pg_file, *registry_image = sys.argv[1:]
+    if len(registry_image) > 1:
+        raise ValueError("Unexpected registry arguments")
     data = build_lab(json.loads(Path(rendered).read_text()), directory, image,
-                     Path(pg_file).read_text().strip())
+                     Path(pg_file).read_text().strip(), *(registry_image or [None]))
     Path(destination).write_text(json.dumps(data, indent=2))

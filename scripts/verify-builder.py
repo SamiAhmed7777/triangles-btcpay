@@ -17,7 +17,7 @@ required = {
     'SQLitePCLRaw.provider.e_sqlite3.dll',
     'runtimes/linux-x64/native/libe_sqlite3.so',
 }
-sqlite = re.compile(r'runtimes/[^/]+/native/(lib)?e_sqlite3\.(dll|so|dylib)')
+sqlite = re.compile(r'runtimes/[a-z0-9]+(?:[.-][a-z0-9]+)*/native/(lib)?e_sqlite3\.(dll|so|dylib)')
 
 
 def verify(root):
